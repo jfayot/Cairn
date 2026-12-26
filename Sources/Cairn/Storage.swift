@@ -68,6 +68,8 @@ struct Entry: Identifiable, Hashable {
     var tags: [String] = []
     var git = ""
     var link = false
+    var package = false
+    var isDirectory: Bool { folder || package }
     var id: String { place.id }
     var name: String { place.title }
     var ext: String { (name as NSString).pathExtension.lowercased() }
@@ -201,9 +203,10 @@ enum Storage {
             guard let v = try? u.resourceValues(forKeys: keys) else { return nil }
             let link = v.isSymbolicLink == true
             let dir = link ? (try? u.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory : v.isDirectory
-            return Entry(place: root.child(u.lastPathComponent), folder: dir == true && v.isPackage != true,
+            let package = dir == true && v.isPackage == true
+            return Entry(place: root.child(u.lastPathComponent), folder: dir == true && !package,
                          size: Int64(v.fileSize ?? 0), date: v.contentModificationDate ?? .distantPast,
-                         tags: v.tagNames ?? [], git: status[u.lastPathComponent] ?? "", link: link)
+                         tags: v.tagNames ?? [], git: status[u.lastPathComponent] ?? "", link: link, package:package)
         }
     }
     static func exists(_ item: Place) throws -> Bool {

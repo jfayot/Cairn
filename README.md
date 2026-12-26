@@ -64,9 +64,11 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 
 Recursive comparison checks names, sizes and modification times with one-second precision. Files with matching metadata can still have different contents. To compare text, select one file in each pane and choose **Operations → Compare Files…**.
 
+Cairn compares the contents of macOS packages, including apps, even though each package appears as one item in the browser. Changes inside existing packages start unchecked. Review them carefully because changing a signed app can invalidate its signature.
+
 By default, sync adds only missing items. Check the direction before confirming. A missing folder is copied in full, including hidden files. Select each newer local file you want to use to replace an older version. Cairn keeps the older version in the destination folder under a hidden name beginning with `.cairn-backup-`. Check **Inspector → Log** for the path and show hidden files to find it.
 
-Sync never deletes items to mirror another folder. An error may leave a batch partially complete. Stop takes effect between items and Pause between batches.
+Sync never deletes items to mirror another folder. If a batch stops on an error, the log still lists backups for completed replacements. Stop takes effect between queued items and Pause between batches.
 
 ## Connections
 

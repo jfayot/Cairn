@@ -205,6 +205,7 @@
 "sync.noChanges" = "No differences in size or modification date found.";
 "sync.explanation" = "Missing folders are copied in full, including hidden files. Select a newer local file to replace the older version. Cairn keeps a hidden backup beside the file and records its path in the log.";
 "sync.uncheck" = "Deselect All";
+"sync.packageWarning" = "Changes inside existing packages are unchecked by default. Editing a signed app can invalidate its signature.";
 "sync.apply" = "Add {add} · Replace {replace}";
 "sync.rightOnly" = "Right only";
 "sync.leftOnly" = "Left only";

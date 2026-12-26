@@ -210,6 +210,9 @@ struct Comparison: View {
                 else if changes.isEmpty { Text(tr("sync.noChanges")) }
             }
             Text(tr("sync.explanation")).font(.callout).foregroundStyle(.secondary)
+            if changes.contains(where: \.insidePackage) {
+                Text(tr("sync.packageWarning")).font(.callout).foregroundStyle(.orange)
+            }
             HStack {
                 Button(tr("sync.uncheck")) { checked.removeAll() }
                 Spacer()
@@ -218,15 +221,11 @@ struct Comparison: View {
                     app.dialog = nil
                     if updates.isEmpty { app.enqueue(pairs) }
                     else {
-                        app.work(tr("log.sync"), {
-                            try updates.map { src,dst in
-                                let backup = try Sync.update(src,dst)
-                                return dst.id + " → " + backup.path
+                        app.work(tr("log.sync"), { [app] in
+                            try await Sync.applyUpdates(updates) { path in
+                                app.log(tr("log.backup",["path":path]))
                             }
-                        }) { paths in
-                            for path in paths { app.log(tr("log.backup",["path":path])) }
-                            app.enqueue(pairs)
-                        }
+                        }) { app.enqueue(pairs) }
                     }
                 }.buttonStyle(.borderedProminent).disabled(pairs.isEmpty && updates.isEmpty).help(tr("help.applySync"))
             }
@@ -235,7 +234,7 @@ struct Comparison: View {
             let job = Task.detached { try Sync.compare(a,b,hidden:hidden) }
             do {
                 changes = try await withTaskCancellationHandler(operation:{ try await job.value },onCancel:{ job.cancel() })
-                checked = Set(changes.filter { $0.left == nil || $0.right == nil }.map(\.id))
+                checked = Set(changes.filter(\.selectedByDefault).map(\.id))
             } catch { failure = error.localizedDescription }
             busy = false
         }

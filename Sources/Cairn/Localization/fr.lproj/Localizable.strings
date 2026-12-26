@@ -205,6 +205,7 @@
 "sync.noChanges" = "Aucune différence de taille ou de date détectée.";
 "sync.explanation" = "Les dossiers absents sont copiés en entier, fichiers cachés compris. Cochez un fichier local plus récent pour remplacer l’ancien en gardant une sauvegarde masquée à côté de lui. Le journal en indique le chemin.";
 "sync.uncheck" = "Tout décocher";
+"sync.packageWarning" = "Les modifications dans les paquets existants sont décochées par défaut. Modifier une app signée peut invalider sa signature.";
 "sync.apply" = "Ajouter {add} · Remplacer {replace}";
 "sync.rightOnly" = "À droite seulement";
 "sync.leftOnly" = "À gauche seulement";

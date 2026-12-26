@@ -4,10 +4,12 @@ struct Change: Identifiable {
     let relative: String
     let left: Entry?
     let right: Entry?
+    var insidePackage = false
+    var selectedByDefault: Bool { !insidePackage && (left == nil || right == nil) }
     var id: String { relative }
     var conflict: Bool {
         guard let left, let right else { return false }
-        return left.folder != right.folder || left.link || right.link || abs(left.date.timeIntervalSince(right.date)) < 1
+        return left.isDirectory != right.isDirectory || left.link || right.link || abs(left.date.timeIntervalSince(right.date)) < 1
     }
     var status: String {
         if left == nil { return tr("sync.rightOnly") }
@@ -21,7 +23,7 @@ enum Sync {
     static func compare(_ left: Place, _ right: Place, hidden: Bool) throws -> [Change] {
         guard !left.contains(right), !right.contains(left) else { throw Problem(tr("error.compareRoots")) }
         var changes = [Change]()
-        func scan(_ a: Place, _ b: Place, _ prefix: String) throws {
+        func scan(_ a: Place, _ b: Place, _ prefix: String, insidePackage: Bool) throws {
             try Task.checkCancellation()
             let lhs = try Storage.list(a, hidden: hidden), rhs = try Storage.list(b, hidden: hidden)
             let l = Dictionary(grouping: lhs, by: \.name), r = Dictionary(grouping: rhs, by: \.name)
@@ -29,16 +31,19 @@ enum Sync {
                 guard (l[name]?.count ?? 0) <= 1, (r[name]?.count ?? 0) <= 1 else { throw Problem(tr("error.ambiguous",["name":name])) }
                 let x = l[name]?.first, y = r[name]?.first, relative = prefix + name
                 if let x, let y {
-                    if x.folder && y.folder && !x.link && !y.link {
-                        try scan(x.place, y.place, relative + "/")
+                    if x.isDirectory && y.isDirectory && !x.link && !y.link {
+                        try scan(x.place, y.place, relative + "/", insidePackage:insidePackage || x.package || y.package)
                         continue
                     }
-                    if !x.folder && !y.folder && !x.link && !y.link && x.size == y.size && abs(x.date.timeIntervalSince(y.date)) < 1 { continue }
+                    if !x.isDirectory && !y.isDirectory && !x.link && !y.link && x.size == y.size && abs(x.date.timeIntervalSince(y.date)) < 1 { continue }
                 }
-                changes.append(Change(relative: relative, left: x, right: y))
+                changes.append(Change(relative:relative, left:x, right:y, insidePackage:insidePackage))
             }
         }
-        try scan(left, right, "")
+        let packageRoot = [left,right].contains {
+            (try? $0.url?.resourceValues(forKeys:[.isPackageKey]))?.isPackage == true
+        }
+        try scan(left, right, "", insidePackage:packageRoot)
         return changes
     }
     // A one-sided directory represents its entire tree. Existing files are never overwritten.
@@ -80,11 +85,17 @@ extension Sync {
     // regular local files. Keep the previous version beside the destination.
     static func updatePair(_ change: Change, direction: Int) -> (Entry,Entry)? {
         guard let a = change.left, let b = change.right, !change.conflict,
-              a.place.url != nil, b.place.url != nil, !a.folder, !b.folder,
+              a.place.url != nil, b.place.url != nil, !a.isDirectory, !b.isDirectory,
               a.date != .distantPast, b.date != .distantPast else { return nil }
         if a.date > b.date && direction != 1 { return (a,b) }
         if b.date > a.date && direction != 0 { return (b,a) }
         return nil
+    }
+    static func applyUpdates(_ updates: [(Entry,Entry)], onBackup: @MainActor (String) -> Void) async throws {
+        for (source,target) in updates {
+            let backup = try update(source,target)
+            await onBackup(target.id + " → " + backup.path)
+        }
     }
     static func update(_ source: Entry, _ target: Entry) throws -> URL {
         guard let from = source.place.url, let to = target.place.url, from != to,

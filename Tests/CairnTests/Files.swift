@@ -194,6 +194,19 @@ struct Sandbox {
     #expect(staged == Data("a*.txt\0".utf8))
 }
 
+@Test func comparePackageContents() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    for root in [s.a,s.b] { try Storage.mkdir(root.child("Sample.app")) }
+    try s.write(s.a.child("Sample.app/changed"),"one")
+    try s.write(s.b.child("Sample.app/changed"),"different")
+    try s.write(s.b.child("Sample.app/extra"))
+    #expect(try Storage.list(s.a,hidden:true).first?.folder == false)
+    let changes = try Sync.compare(s.a,s.b,hidden:true)
+    #expect(changes.map(\.relative) == ["Sample.app/changed","Sample.app/extra"])
+    #expect(changes.allSatisfy { $0.insidePackage && !$0.selectedByDefault })
+    #expect(Sync.additions(changes,left:s.a,right:s.b,direction:2).count == 1)
+}
+
 @Test func saveTextChecksOriginal() throws {
     let s = try Sandbox(); defer { s.clean() }
     let file = s.a.child("notes.txt")
@@ -204,4 +217,26 @@ struct Sandbox {
     #expect(try Data(contentsOf:file.url!) == current)
     try Storage.saveText(draft,to:file,original:current)
     #expect(try Data(contentsOf:file.url!) == draft)
+}
+
+@Test @MainActor func partialSyncReportsBackup() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    for name in ["first","second"] {
+        try s.write(s.a.child(name),"new")
+        try s.write(s.b.child(name),"old")
+        try fm.setAttributes([.modificationDate:Date(timeIntervalSince1970:100000)],ofItemAtPath:s.b.child(name).path)
+    }
+    let changes = try Sync.compare(s.a,s.b,hidden:false)
+    let updates = changes.compactMap { Sync.updatePair($0,direction:0) }
+    try #require(updates.count == 2)
+    try Data("changed".utf8).write(to:s.b.child("second").url!)
+    var paths = [String]()
+    do {
+        try await Sync.applyUpdates(updates) { paths.append($0) }
+        Issue.record("The second destination changed after comparison.")
+    } catch is Problem {}
+    let backup = try #require(try Storage.list(s.b,hidden:true).first { $0.name.hasPrefix(".cairn-backup-") })
+    #expect(paths == [s.b.child("first").id + " → " + backup.id])
+    #expect(try Data(contentsOf:backup.place.url!) == Data("old".utf8))
+    #expect(try Data(contentsOf:s.b.child("second").url!) == Data("changed".utf8))
 }
