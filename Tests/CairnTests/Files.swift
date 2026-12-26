@@ -173,6 +173,16 @@ struct Sandbox {
     #expect(Tool.gitStatus(untracked.url!) == ["new\nfile.swift":"??",".gitignore":"??"])
 }
 
+@Test @MainActor func quickOpenMatches() {
+    let files = (0..<70).map { Entry(place:Place("/file\($0).txt"),folder:false) }
+    let favorite = Entry(place:Place("/files"),folder:true)
+    let folders = [favorite,favorite]
+    #expect(QuickOpen.matches(folders:folders,items:files,query:"FILE69") == [files[69]])
+    #expect(QuickOpen.matches(folders:folders,items:files,query:"missing").isEmpty)
+    #expect(QuickOpen.matches(folders:folders,items:files,query:"") == [favorite] + files.prefix(59))
+    #expect(QuickOpen.matches(folders:[],items:files,query:"file") == Array(files.prefix(60)))
+}
+
 @Test func stageLiteralSelection() throws {
     let s = try Sandbox(); defer { s.clean() }
     let file = s.a.child("a*.txt")

@@ -5,12 +5,19 @@ struct QuickOpen: View {
     @State private var query = ""
     @FocusState private var focused: Bool
     var candidates: [Entry] {
-        var seen = Set<String>()
         let places = app.favorites + app.left.snapshot.places + app.right.snapshot.places
         let folders = places.map { Entry(place:$0,folder:true) }
-        return Array((folders + app.active.visible).lazy.filter {
-            (query.isEmpty || $0.name.localizedStandardContains(query)) && seen.insert($0.id).inserted
-        }.prefix(60))
+        return Self.matches(folders:folders, items:app.active.visible, query:query)
+    }
+    static func matches(folders: [Entry], items: [Entry], query: String) -> [Entry] {
+        var seen = Set<String>(), result = [Entry]()
+        for entry in [folders,items].joined() {
+            guard query.isEmpty || entry.name.localizedStandardContains(query),
+                  seen.insert(entry.id).inserted else { continue }
+            result.append(entry)
+            if result.count == 60 { break }
+        }
+        return result
     }
     func open(_ item: Entry) {
         app.dialog = nil
