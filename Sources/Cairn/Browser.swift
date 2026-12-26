@@ -50,6 +50,22 @@ enum SortKey: CaseIterable {
         }
     }
 }
+// Sort comparator for table column headers; folders always stay on top.
+struct EntrySort: Foundation.SortComparator {
+    var key: SortKey
+    var order: Foundation.SortOrder = .forward
+    init(_ key: SortKey, ascending: Bool = true) { self.key = key; order = ascending ? .forward : .reverse }
+    func compare(_ lhs: Entry, _ rhs: Entry) -> ComparisonResult {
+        if lhs.folder != rhs.folder { return lhs.folder ? .orderedAscending : .orderedDescending }
+        let x = order == .reverse ? rhs : lhs, y = order == .reverse ? lhs : rhs
+        switch key {
+        case .size where x.size != y.size: return x.size < y.size ? .orderedAscending : .orderedDescending
+        case .date where x.date != y.date: return x.date < y.date ? .orderedAscending : .orderedDescending
+        case .kind where x.ext != y.ext: return x.ext < y.ext ? .orderedAscending : .orderedDescending
+        default: return x.name.localizedStandardCompare(y.name)
+        }
+    }
+}
 
 struct PresetFavorite: Identifiable {
     let place: Place
@@ -80,8 +96,15 @@ enum PresetFavorites {
     var search = ""
     var message: String?
     var loading = false
-    var sort = SortKey.name { didSet { rebuild() } }
-    var ascending = true { didSet { rebuild() } }
+    var sortOrder = [EntrySort(.name)] { didSet { rebuild() } }
+    var sort: SortKey {
+        get { sortOrder.first?.key ?? .name }
+        set { sortOrder = [EntrySort(newValue, ascending: ascending)] }
+    }
+    var ascending: Bool {
+        get { sortOrder.first?.order != .reverse }
+        set { sortOrder = [EntrySort(sort, ascending: newValue)] }
+    }
     var free: Int64?
     @ObservationIgnored var task: Task<Void,Never>?
     @ObservationIgnored var watcher: DispatchSourceFileSystemObject?
@@ -94,17 +117,7 @@ enum PresetFavorites {
         let matched = q.isEmpty ? rows : rows.filter { e in
             e.name.localizedStandardContains(q) || e.tags.contains { $0.localizedStandardContains(q) }
         }
-        let key = sort, asc = ascending
-        visible = matched.sorted { a,b in
-            if a.folder != b.folder { return a.folder }
-            let x = asc ? a : b, y = asc ? b : a
-            switch key {
-            case .size where x.size != y.size: return x.size < y.size
-            case .date where x.date != y.date: return x.date < y.date
-            case .kind where x.ext != y.ext: return x.ext < y.ext
-            default: return x.name.localizedStandardCompare(y.name) == .orderedAscending
-            }
-        }
+        visible = matched.sorted(using: sortOrder.first ?? EntrySort(.name))
     }
     var chosen: [Entry] { selection.isEmpty ? [] : visible.filter { selection.contains($0.id) } }
     init(_ url: URL) {

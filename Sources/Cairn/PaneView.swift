@@ -149,8 +149,8 @@ struct PaneView: View {
         }
     }
     private func table(_ items: [Entry]) -> some View {
-        Table(of:Entry.self,selection:$pane.selection) {
-            TableColumn(tr("pane.name")) { e in
+        Table(of:Entry.self,selection:$pane.selection,sortOrder:$pane.sortOrder) {
+            TableColumn(tr("pane.name"),sortUsing:EntrySort(.name)) { e in
                 HStack(spacing:6) {
                     FileIcon(entry:e,size:density.listIcon)
                     Text(e.name).lineLimit(1).truncationMode(.middle)
@@ -163,10 +163,11 @@ struct PaneView: View {
                     }
                 }.help(e.id)
             }.width(min:110,ideal:245)
-            TableColumn(tr("pane.size")) { e in
+            TableColumn(tr("pane.size"),sortUsing:EntrySort(.size)) { e in
                 Text(e.bytes).foregroundStyle(.secondary).monospacedDigit().frame(maxWidth:.infinity,alignment:.trailing)
             }.width(min:58,ideal:75,max:116)
-            TableColumn(tr("pane.modified")) { e in Text(e.modified).foregroundStyle(.secondary).lineLimit(1) }.width(min:90,ideal:128)
+            TableColumn(tr("pane.modified"),sortUsing:EntrySort(.date)) { e in Text(e.modified).foregroundStyle(.secondary).lineLimit(1) }.width(min:90,ideal:128)
+            TableColumn(tr("pane.kind"),sortUsing:EntrySort(.kind)) { e in Text(e.kind).foregroundStyle(.secondary).lineLimit(1) }.width(min:70,ideal:100,max:180)
         } rows: {
             ForEach(items) { entry in
                 // A drag gesture on the name cell can swallow mouseUp before the table selects the row.
