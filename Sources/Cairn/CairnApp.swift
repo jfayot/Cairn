@@ -47,10 +47,23 @@ struct CairnApp: App {
 }
 
 struct Preferences: View {
-    @Environment(Browser.self) var app
+    var body: some View {
+        TabView {
+            GeneralSettings()
+                .tabItem { Label(tr("settings.general"),systemImage:"gearshape") }
+            FilesSettings()
+                .tabItem { Label(tr("settings.filesViews"),systemImage:"folder") }
+            FavoritesSettings()
+                .tabItem { Label(tr("sidebar.favorites"),systemImage:"star") }
+        }
+    }
+}
+
+struct GeneralSettings: View {
     @AppStorage("theme") var theme = 0
-    @AppStorage("git") var git = true
-    @AppStorage("hidden") var hidden = false
+    @AppStorage("restoreSession") var restoreSession = false
+    @AppStorage("startupLeft") var startupLeft = ""
+    @AppStorage("startupRight") var startupRight = ""
     var body: some View {
         @Bindable var localization = Localization.shared
         Form {
@@ -65,8 +78,46 @@ struct Preferences: View {
             Picker(tr("settings.appearance"),selection:$theme) {
                 Text(tr("settings.system")).tag(0); Text(tr("settings.light")).tag(1); Text(tr("settings.dark")).tag(2)
             }.pickerStyle(.segmented).help(tr("help.appearance"))
+            Section(tr("settings.session")) {
+                Toggle(tr("settings.restoreSession"),isOn:$restoreSession)
+                if !restoreSession {
+                    FolderField(label:tr("settings.startupLeft"),path:$startupLeft)
+                    FolderField(label:tr("settings.startupRight"),path:$startupRight)
+                }
+            }
+        }.padding(24).frame(width:430)
+    }
+}
+
+struct FilesSettings: View {
+    @AppStorage("hidden") var hidden = false
+    @AppStorage("git") var git = true
+    @AppStorage("density") var density = 1
+    @AppStorage("defaultView") var defaultView = Mode.list.rawValue
+    @AppStorage("defaultSort") var defaultSort = 0
+    @AppStorage("defaultAscending") var ascending = true
+    var body: some View {
+        Form {
             Toggle(tr("settings.hidden"),isOn:$hidden).help(tr("help.hidden"))
             Toggle(tr("settings.git"),isOn:$git).help(tr("help.gitBadges"))
+            Picker(tr("settings.density"),selection:$density) {
+                Text(tr("settings.compact")).tag(0); Text(tr("settings.normal")).tag(1); Text(tr("settings.comfortable")).tag(2)
+            }.pickerStyle(.segmented)
+            Picker(tr("settings.defaultView"),selection:$defaultView) {
+                ForEach(Mode.allCases,id:\.self) { Text($0.title).tag($0.rawValue) }
+            }.pickerStyle(.segmented)
+            Picker(tr("settings.defaultSort"),selection:$defaultSort) {
+                ForEach(SortKey.allCases.indices,id:\.self) { Text(SortKey.allCases[$0].title).tag($0) }
+            }
+            Toggle(tr("settings.ascending"),isOn:$ascending)
+        }.padding(24).frame(width:430)
+    }
+}
+
+struct FavoritesSettings: View {
+    @Environment(Browser.self) var app
+    var body: some View {
+        Form {
             Section(tr("sidebar.favorites")) {
                 ForEach(PresetFavorites.all) { preset in
                     Toggle(preset.title,isOn:Binding(get:{!app.hiddenFavorites.contains(preset.id)},set:{_ in app.toggleHidden(preset.place)}))
@@ -86,7 +137,25 @@ struct Preferences: View {
                     }.frame(maxHeight:120)
                 }
             }
-        }.padding(24).frame(width:400)
+        }.padding(24).frame(width:430)
+    }
+}
+
+struct FolderField: View {
+    let label: String
+    @Binding var path: String
+    @State private var picking = false
+    var body: some View {
+        HStack {
+            Text(label)
+            Spacer()
+            Button(path.isEmpty ? tr("settings.startupDefault") : (path as NSString).lastPathComponent) { picking = true }
+                .lineLimit(1).truncationMode(.middle).frame(maxWidth:200)
+                .help(path.isEmpty ? label : path)
+        }
+        .fileImporter(isPresented:$picking,allowedContentTypes:[.directory]) { result in
+            if case let .success(url) = result { path = url.path }
+        }
     }
 }
 

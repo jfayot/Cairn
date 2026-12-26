@@ -22,6 +22,17 @@ struct Workspace: Identifiable, Codable {
     var right: Snapshot
     var id: String { name }
 }
+struct SessionTab: Codable { var place: Place; var past: [Place]; var future: [Place] }
+struct SessionPane: Codable { var tabs: [SessionTab]; var mode: Mode }
+struct Session: Codable { var left: SessionPane; var right: SessionPane }
+
+enum Density: Int, CaseIterable {
+    case compact = 0, normal = 1, comfortable = 2
+    var listIcon: CGFloat { [13,17,22][rawValue] }
+    var listFont: CGFloat { [11,12,13][rawValue] }
+    var gridIcon: CGFloat { [40,52,68][rawValue] }
+    var gridMin: CGFloat { [76,90,108][rawValue] }
+}
 struct Tab: Identifiable {
     let id = UUID()
     var place: Place
@@ -96,7 +107,14 @@ enum PresetFavorites {
         }
     }
     var chosen: [Entry] { selection.isEmpty ? [] : visible.filter { selection.contains($0.id) } }
-    init(_ url: URL) { tabs = [Tab(place: Place(url.path))] }
+    init(_ url: URL) {
+        tabs = [Tab(place: Place(url.path))]
+        // Startup defaults; the footer menus and saved workspaces override them per pane.
+        let defaults = UserDefaults.standard
+        if let view = defaults.string(forKey:"defaultView"), let mode = Mode(rawValue:view) { self.mode = mode }
+        if let index = defaults.object(forKey:"defaultSort") as? Int, SortKey.allCases.indices.contains(index) { sort = SortKey.allCases[index] }
+        ascending = defaults.object(forKey:"defaultAscending") as? Bool ?? true
+    }
     func restore(_ s: Snapshot) {
         guard s.places.indices.contains(s.index) else { return }
         index = 0
@@ -216,13 +234,25 @@ struct Job: Identifiable {
 @MainActor @Observable final class Browser {
     let left = Pane(home)
     let right = Pane(home.appendingPathComponent("Downloads"))
-    var isLeft = true
-    var dual = true
-    var stacked = false
-    var linked = false
-    var inspector = false
+    var isLeft = true {
+        didSet { UserDefaults.standard.set(isLeft, forKey:"layoutIsLeft") }
+    }
+    var dual = true {
+        didSet { UserDefaults.standard.set(dual, forKey:"layoutDual") }
+    }
+    var stacked = false {
+        didSet { UserDefaults.standard.set(stacked, forKey:"layoutStacked") }
+    }
+    var linked = false {
+        didSet { UserDefaults.standard.set(linked, forKey:"layoutLinked") }
+    }
+    var inspector = false {
+        didSet { UserDefaults.standard.set(inspector, forKey:"layoutInspector") }
+    }
     var inspectorPage = 0
-    var sidebar = true
+    var sidebar = true {
+        didSet { UserDefaults.standard.set(sidebar, forKey:"layoutSidebar") }
+    }
     var error: String?
     var preview: URL?
     var dialog: Dialog?
@@ -243,6 +273,39 @@ struct Job: Identifiable {
     var other: Pane { isLeft ? right : left }
     var selected: [Entry] { active.chosen }
     var busy: Bool { running != nil || tasks > 0 }
+    init() {
+        // Layout is remembered automatically; observers do not fire during init, so restore the values directly.
+        let d = UserDefaults.standard
+        isLeft = d.object(forKey:"layoutIsLeft") as? Bool ?? true
+        dual = d.object(forKey:"layoutDual") as? Bool ?? true
+        stacked = d.object(forKey:"layoutStacked") as? Bool ?? false
+        linked = d.object(forKey:"layoutLinked") as? Bool ?? false
+        inspector = d.object(forKey:"layoutInspector") as? Bool ?? false
+        sidebar = d.object(forKey:"layoutSidebar") as? Bool ?? true
+        if d.bool(forKey:"restoreSession"), let s: Session = Browser.read("session") {
+            left.tabs = s.left.tabs.map { Tab(place:$0.place,past:$0.past,future:$0.future) }
+            left.mode = s.left.mode
+            right.tabs = s.right.tabs.map { Tab(place:$0.place,past:$0.past,future:$0.future) }
+            right.mode = s.right.mode
+        } else {
+            func startup(_ key: String, fallback: String) -> Place {
+                let path = d.string(forKey:key) ?? ""
+                return Place(path.isEmpty ? fallback : path)
+            }
+            left.tabs = [Tab(place: startup("startupLeft",fallback:home.path))]
+            right.tabs = [Tab(place: startup("startupRight",fallback:home.appendingPathComponent("Downloads").path))]
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.saveSession() }
+        }
+    }
+    func saveSession() {
+        guard UserDefaults.standard.bool(forKey:"restoreSession") else { return }
+        func snap(_ pane: Pane) -> SessionPane {
+            SessionPane(tabs: pane.tabs.map { SessionTab(place:$0.place,past:$0.past,future:$0.future) },mode:pane.mode)
+        }
+        save(Session(left:snap(left),right:snap(right)),"session")
+    }
     static func read<T: Decodable>(_ key: String) -> T? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)

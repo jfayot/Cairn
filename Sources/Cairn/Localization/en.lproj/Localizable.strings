@@ -4,12 +4,26 @@
 /* Settings */
 "settings.language" = "Language";
 "settings.restart" = "Restart Cairn to update the standard macOS menus.";
+"settings.general" = "General";
+"settings.filesViews" = "Files & Views";
 "settings.appearance" = "Appearance";
 "settings.system" = "System";
 "settings.light" = "Light";
 "settings.dark" = "Dark";
 "settings.hidden" = "Show hidden files";
 "settings.git" = "Show Git status";
+"settings.density" = "Density";
+"settings.compact" = "Compact";
+"settings.normal" = "Normal";
+"settings.comfortable" = "Comfortable";
+"settings.defaultView" = "New panes open in";
+"settings.defaultSort" = "Default sort order";
+"settings.ascending" = "Ascending order";
+"settings.session" = "Startup";
+"settings.restoreSession" = "Reopen windows and tabs from the last session";
+"settings.startupLeft" = "Left pane opens at";
+"settings.startupRight" = "Right pane opens at";
+"settings.startupDefault" = "Default";
 
 /* Menu */
 "menu.newTab" = "New Tab";

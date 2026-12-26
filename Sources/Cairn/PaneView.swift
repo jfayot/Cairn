@@ -23,6 +23,8 @@ struct FileIcon: View {
 struct PaneView: View {
     @Bindable var pane: Pane
     @Environment(Browser.self) var app
+    @AppStorage("density") private var densityRaw = 1
+    private var density: Density { Density(rawValue:densityRaw) ?? .normal }
     @State private var dropping = false
     @FocusState private var focused: Bool
     var active: Bool { app.active === pane }
@@ -150,7 +152,7 @@ struct PaneView: View {
         Table(of:Entry.self,selection:$pane.selection) {
             TableColumn(tr("pane.name")) { e in
                 HStack(spacing:6) {
-                    FileIcon(entry:e)
+                    FileIcon(entry:e,size:density.listIcon)
                     Text(e.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength:0)
                     if !e.tags.isEmpty { Image(systemName:"tag.fill").font(.caption2).foregroundStyle(.orange).help(e.tags.joined(separator:", ")) }
@@ -172,7 +174,7 @@ struct PaneView: View {
                     entry.place.url.map { NSItemProvider(object:$0 as NSURL) }
                 }
             }
-        }.font(.system(size:12)).tableStyle(.inset(alternatesRowBackgrounds:true))
+        }.font(.system(size:density.listFont)).tableStyle(.inset(alternatesRowBackgrounds:true))
         .contextMenu(forSelectionType:String.self) { ids in
             FileMenu(pane:pane,ids:ids)
         } primaryAction: { ids in
@@ -190,10 +192,10 @@ struct PaneView: View {
     }
     private func grid(_ items: [Entry]) -> some View {
         ScrollView {
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:90),spacing:8)],spacing:10) {
+            LazyVGrid(columns:[GridItem(.adaptive(minimum:density.gridMin),spacing:8)],spacing:10) {
                 ForEach(items) { e in
                     VStack(spacing:5) {
-                        FileIcon(entry:e,size:52)
+                        FileIcon(entry:e,size:density.gridIcon)
                         Text(e.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center).font(.callout)
                     }.padding(5).frame(maxWidth:.infinity,minHeight:98,alignment:.top)
                     .background(pane.selection.contains(e.id) ? Color.accentColor.opacity(0.22) : .clear,in:RoundedRectangle(cornerRadius:8))
