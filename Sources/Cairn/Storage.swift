@@ -8,6 +8,40 @@ struct Problem: LocalizedError {
     init(_ text: String) { errorDescription = text }
 }
 
+struct MountedVolume: Identifiable {
+    let url: URL
+    let name: String
+    let mountID: NSObject?
+    var id: URL { url }
+    var canUnmount: Bool { mountID != nil }
+
+    static func eligible(_ url: URL, local: Bool?, removable: Bool?, ejectable: Bool?, internalDevice: Bool?) -> Bool {
+        url.isFileURL && url.path != "/" && local == true &&
+            (removable == true || ejectable == true || internalDevice == false)
+    }
+
+    static func list() -> [MountedVolume] {
+        let keys: Set<URLResourceKey> = [.volumeIsLocalKey,.volumeIsRemovableKey,.volumeIsEjectableKey,
+                                         .volumeIsInternalKey,.volumeIdentifierKey]
+        let urls = fm.mountedVolumeURLs(includingResourceValuesForKeys:Array(keys),options:[.skipHiddenVolumes]) ?? []
+        return urls.map { url in
+            let values = try? url.resourceValues(forKeys:keys)
+            let allowed = eligible(url,local:values?.volumeIsLocal,removable:values?.volumeIsRemovable,
+                                   ejectable:values?.volumeIsEjectable,internalDevice:values?.volumeIsInternal)
+            return MountedVolume(url:url,name:fm.displayName(atPath:url.path),
+                                 mountID:allowed ? values?.volumeIdentifier as? NSObject : nil)
+        }
+    }
+
+    func unmount() async throws {
+        // A different device can reuse the same mount point between listing and clicking.
+        guard let mountID, Self.list().contains(where: { $0.url == url && $0.mountID == mountID }) else {
+            throw Problem(tr("error.volumeChanged",["name":name]))
+        }
+        try await fm.unmountVolume(at:url,options:[.withoutUI])
+    }
+}
+
 struct Place: Hashable, Codable, Identifiable {
     var path: String
     var remote: String?

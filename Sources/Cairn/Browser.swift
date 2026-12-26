@@ -179,8 +179,12 @@ enum PresetFavorites {
         tabs.remove(at: i)
         reset()
     }
-    func refresh(query: String = "", content: Bool = false) {
+    func stopLoading() {
         task?.cancel(); delayed?.cancel(); watcher?.cancel(); watcher = nil
+        loading = false
+    }
+    func refresh(query: String = "", content: Bool = false) {
+        stopLoading()
         let target = current
         let hidden = UserDefaults.standard.bool(forKey:"hidden")
         let git = UserDefaults.standard.object(forKey:"git") as? Bool ?? true
@@ -258,6 +262,9 @@ struct Job: Identifiable {
     }
     let items: [(Place,Place)]
     let moving: Bool
+    func involves(_ root: Place) -> Bool {
+        items.contains { root.contains($0.0) || root.contains($0.1) }
+    }
 }
 @MainActor @Observable final class Browser {
     let left = Pane(home)
@@ -282,6 +289,7 @@ struct Job: Identifiable {
         didSet { UserDefaults.standard.set(sidebar, forKey:"layoutSidebar") }
     }
     var error: String?
+    private(set) var unmounting: URL?
     var preview: URL?
     var dialog: Dialog?
     var input = ""
@@ -300,7 +308,7 @@ struct Job: Identifiable {
     var active: Pane { isLeft ? left : right }
     var other: Pane { isLeft ? right : left }
     var selected: [Entry] { active.chosen }
-    var busy: Bool { running != nil || tasks > 0 }
+    var busy: Bool { running != nil || tasks > 0 || unmounting != nil }
     init() {
         // Layout is remembered automatically; observers do not fire during init, so restore the values directly.
         let d = UserDefaults.standard
@@ -358,6 +366,42 @@ struct Job: Identifiable {
         history = Array(history.prefix(250))
     }
     func refresh() { left.refresh(); right.refresh() }
+    func unmount(_ volume: MountedVolume,
+                 perform: (MountedVolume) async throws -> Void = { try await $0.unmount() }) async {
+        guard volume.canUnmount, unmounting == nil else { return }
+        let root = Place(volume.url.path)
+        guard tasks == 0, running?.involves(root) != true, !pending.contains(where:{ $0.involves(root) }) else {
+            fail(tr("error.volumeBusy",["name":volume.name]))
+            return
+        }
+        unmounting = volume.url
+        defer { unmounting = nil }
+        let action = tr("sidebar.unmount",["name":volume.name])
+        log(action + "…")
+        // Resolve aliases while the volume is still mounted.
+        let affected = Set((left.tabs + right.tabs).map(\.place).filter(root.contains))
+        if let preview, root.contains(Place(preview.path)) { self.preview = nil }
+        for pane in [left,right] where affected.contains(pane.current) { pane.stopLoading() }
+        do {
+            try await perform(volume)
+            func removed(_ place: Place) -> Bool {
+                affected.contains(place) || (place.remote == nil && (place == root || place.path.hasPrefix(root.path + "/")))
+            }
+            for pane in [left,right] {
+                let reload = removed(pane.current)
+                for (i,tab) in pane.tabs.enumerated() where removed(tab.place) {
+                    pane.tabs[i].past.append(tab.place)
+                    pane.tabs[i].place = Place(home.path)
+                    pane.tabs[i].future.removeAll()
+                }
+                if reload { pane.reset() }
+            }
+            log("✓ " + action)
+        } catch {
+            for pane in [left,right] where affected.contains(pane.current) { pane.refresh() }
+            fail(action + " — " + error.localizedDescription)
+        }
+    }
     func fail(_ message: String) { error = message; log(message) }
     func show(_ type: Dialog, _ value: String = "") { editing = selected.first; input = value; dialog = type }
     func work<T>(_ name: String, refreshAfter: Bool = true, onFailure: ((String) -> Void)? = nil,
@@ -380,7 +424,12 @@ struct Job: Identifiable {
     }
     func enqueue(_ items: [(Place,Place)], move: Bool = false) {
         guard !items.isEmpty else { return }
-        pending.append(Job(items: items, moving: move))
+        let job = Job(items:items,moving:move)
+        if let unmounting, job.involves(Place(unmounting.path)) {
+            fail(tr("error.unmounting",["name":unmounting.lastPathComponent]))
+            return
+        }
+        pending.append(job)
         start()
     }
     func start() {

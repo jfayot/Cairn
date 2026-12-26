@@ -75,6 +75,8 @@ Sync never deletes items to mirror another folder. If a batch stops on an error,
 
 ## Connections
 
+To unmount removable media, click **⏏** beside the volume in **Locations** or right-click it and choose **Unmount**. Finish active operations and clear any queued transfers involving that volume first. After a successful unmount, affected tabs return to Home. Other volumes on the same drive stay mounted.
+
 Mounted drives are available immediately. For a NAS, press ⌘K and try `smb://server/share`. Cairn uses macOS to mount SMB, AFP and WebDAV volumes when the protocol is available on your Mac. macOS requests credentials. Volumes mounted in Finder are also available in Cairn.
 
 Optional remote profiles require a recent version of rclone in `/opt/homebrew/bin` or `/usr/local/bin`.
@@ -104,6 +106,8 @@ Optional interface tests require a graphical macOS session. The snapshot test re
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
 ```
+
+The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
 - `Browser.swift` manages panes, tabs and the transfer queue.

@@ -119,6 +119,7 @@
 "sidebar.applications" = "Applications";
 "sidebar.unfavorite" = "Remove from Favorites";
 "sidebar.locations" = "Locations";
+"sidebar.unmount" = "Unmount “{name}”";
 "sidebar.icloud" = "iCloud Drive";
 "sidebar.workspaces" = "Workspaces";
 "sidebar.save" = "Save…";
@@ -201,7 +202,7 @@
 "guide.backups" = "Backups";
 "guide.backupsText" = "Select a newer local file to replace an older one. Cairn keeps a hidden backup beside the file and records its path in Inspector → Log.";
 "guide.connect" = "Connections";
-"guide.connectText" = "Mounted drives appear in the sidebar. To mount a network volume, choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. macOS asks for credentials.";
+"guide.connectText" = "Mounted drives appear in the sidebar. Click ⏏ beside a removable volume to unmount it. To mount a network volume, choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. macOS asks for credentials.";
 "guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose the saved profile in Connect.";
 "guide.remoteText" = "Opening a remote file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text.";
 "guide.git" = "Git and Terminal";
@@ -274,6 +275,9 @@
 
 /* Error */
 "error.noApp" = "No application is associated with this file.";
+"error.volumeBusy" = "Finish active operations and complete or remove queued transfers involving “{name}” before unmounting it.";
+"error.unmounting" = "Cannot start a transfer while “{name}” is being unmounted.";
+"error.volumeChanged" = "“{name}” is no longer mounted at this location. Check the volume in Locations and try again.";
 "error.trash" = "This item cannot be moved to the Trash.";
 "error.existsFolder" = "This folder already exists.";
 "error.sameFolder" = "Select files from the same folder.";

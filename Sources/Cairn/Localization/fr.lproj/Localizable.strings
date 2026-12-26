@@ -119,6 +119,7 @@
 "sidebar.applications" = "Applications";
 "sidebar.unfavorite" = "Retirer des favoris";
 "sidebar.locations" = "Emplacements";
+"sidebar.unmount" = "Démonter « {name} »";
 "sidebar.icloud" = "iCloud Drive";
 "sidebar.workspaces" = "Espaces";
 "sidebar.save" = "Enregistrer…";
@@ -201,7 +202,7 @@
 "guide.backups" = "Sauvegardes";
 "guide.backupsText" = "Cochez un fichier local plus récent pour remplacer l’ancien. Cairn conserve une sauvegarde masquée à côté du fichier et indique son chemin dans Inspecteur → Journal.";
 "guide.connect" = "Connexions";
-"guide.connectText" = "Les volumes montés apparaissent dans la barre latérale. Pour monter un volume réseau, cliquez sur Connexion et saisissez une adresse SMB, AFP ou WebDAV, par exemple smb://serveur/partage. macOS demande vos identifiants.";
+"guide.connectText" = "Les volumes montés apparaissent dans la barre latérale. Cliquez sur ⏏ à côté d’un volume amovible pour le démonter. Pour monter un volume réseau, cliquez sur Connexion et saisissez une adresse SMB, AFP ou WebDAV, par exemple smb://serveur/partage. macOS demande vos identifiants.";
 "guide.profilesText" = "Pour SFTP, FTP(S) ou le stockage en ligne, lancez rclone config dans Terminal. Choisissez ensuite le profil dans Connexion.";
 "guide.remoteText" = "L’ouverture d’un fichier distant crée une copie temporaire. Pour enregistrer les modifications sur le serveur, faites un clic droit sur le fichier et choisissez Modifier le texte.";
 "guide.git" = "Git et Terminal";
@@ -274,6 +275,9 @@
 
 /* Error */
 "error.noApp" = "Aucune application associée.";
+"error.volumeBusy" = "Attendez la fin des opérations en cours et terminez ou retirez les transferts en attente qui concernent « {name} » avant de le démonter.";
+"error.unmounting" = "Impossible de lancer un transfert pendant le démontage de « {name} ».";
+"error.volumeChanged" = "« {name} » n’est plus monté à cet emplacement. Vérifiez le volume dans Emplacements et réessayez.";
 "error.trash" = "Suppression non prise en charge.";
 "error.existsFolder" = "Ce dossier existe déjà.";
 "error.sameFolder" = "Sélectionnez des fichiers du même dossier.";

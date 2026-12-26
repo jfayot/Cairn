@@ -3,9 +3,9 @@ import Quartz
 
 struct Sidebar: View {
     @Environment(Browser.self) var app
-    @State private var volumes = [URL]()
+    @State private var volumes = [MountedVolume]()
     func places() {
-        volumes = fm.mountedVolumeURLs(includingResourceValuesForKeys:nil,options:[.skipHiddenVolumes]) ?? []
+        volumes = MountedVolume.list()
     }
     var body: some View {
         List {
@@ -19,9 +19,7 @@ struct Sidebar: View {
                 }
             }
             Section(tr("sidebar.locations")) {
-                ForEach(volumes,id:\.self) { u in
-                    row(fm.displayName(atPath:u.path),u.path == "/" ? "internaldrive":"externaldrive",Place(u.path))
-                }
+                ForEach(volumes) { volume in volumeRow(volume) }
                 let cloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
                 if fm.fileExists(atPath:cloud.path) { row(tr("sidebar.icloud"),"icloud",Place(cloud.path)) }
                 Button { app.show(.connect) } label: { Label(tr("menu.connect"),systemImage:"network") }.buttonStyle(.plain)
@@ -41,6 +39,28 @@ struct Sidebar: View {
         }.listStyle(.sidebar).onAppear { places() }
             .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in places() }
             .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in places() }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in places() }
+    }
+    private func volumeRow(_ volume: MountedVolume) -> some View {
+        let place = Place(volume.url.path)
+        let title = tr("sidebar.unmount",["name":volume.name])
+        let unmount: () -> Void = { Task { await app.unmount(volume) } }
+        return HStack(spacing:4) {
+            row(volume.name,place.path == "/" ? "internaldrive":"externaldrive",place)
+            if app.unmounting == volume.url {
+                ProgressView().controlSize(.small).accessibilityLabel(title)
+            } else if volume.canUnmount {
+                Button(action:unmount) { Image(systemName:"eject.fill").frame(width:20,height:20) }
+                    .buttonStyle(.borderless).accessibilityLabel(title).help(title)
+                    .disabled(app.unmounting != nil)
+            }
+        }
+        .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.13) : Color.clear)
+        .contextMenu {
+            if volume.canUnmount {
+                Button(title,systemImage:"eject",action:unmount).disabled(app.unmounting != nil)
+            }
+        }
     }
     func row(_ title: String,_ icon: String,_ place: Place) -> some View {
         Button { app.active.go(place) } label: {
@@ -69,7 +89,7 @@ struct Inspector: View {
             switch app.inspectorPage {
             case 0:
                 if let e = app.selected.first {
-                    if let url = e.place.url, !e.folder { QuickPreview(url:url).frame(height:190) }
+                    if let url = e.place.url, !e.folder, app.unmounting == nil { QuickPreview(url:url).frame(height:190) }
                     else { FileIcon(entry:e,size:90).padding(20) }
                     Text(e.name).font(.headline).textSelection(.enabled).help(e.id)
                     Divider()
