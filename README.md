@@ -22,7 +22,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 
 ## Getting started
 
-Download `Cairn-0.2.0.zip` from the [latest release](https://github.com/jfayot/Cairn/releases) and unzip it. The app is ad-hoc signed without notarization, so on first launch macOS may block it: right-click the app, choose **Open**, and confirm. Alternatively run `xattr -d com.apple.quarantine /path/to/Cairn.app` in Terminal. On first launch, macOS may ask for access to Downloads. Grant access to folders as needed. Cairn can start without Full Disk Access.
+Download the app ZIP from [Cairn releases](https://github.com/jfayot/Cairn/releases) and unzip it. The app is signed locally without notarization, so macOS may block the first launch. Grant access to folders as needed. Cairn can start without Full Disk Access.
 
 To build from source instead, clone the repository and follow [Development](#development).
 
@@ -30,7 +30,7 @@ Cairn starts in English. To switch to French, open **Cairn → Settings…** (�
 
 To contribute another language, see [Adding a translation](CONTRIBUTING.md#adding-a-translation).
 
-If you received a prepared distribution, `Installer-Cairn.command` copies the source, tests and app to a folder of your choice without build caches. Pass a destination path as an argument, or pick the folder in the dialog that opens when no argument is given. It stops if the destination already exists. It runs no Git commands. Pass `--no-open` to skip launching the app after installation.
+If you have the source tree and a built `dist/Cairn.app`, `Installer-Cairn.command` copies the app, source, tests, documentation and license without Git history or build caches. The dialog asks for a parent folder and creates a new `Cairn` folder inside it. A command-line path names the new folder directly. The installer refuses to overwrite an existing destination. For example, `./Installer-Cairn.command ~/Apps/Cairn --no-open` installs without launching the app.
 
 ## Browsing files
 
@@ -100,6 +100,8 @@ Open `Package.swift` in Xcode or use the included scripts. The project has no th
 open dist/Cairn.app
 ```
 
+The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle.
+
 Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The selection test briefly activates an invisible window and simulates clicks in both panes using temporary folders.
 
 ```sh
@@ -124,4 +126,4 @@ Custom themes, iCloud sync for favorites, user scripts, app removal, customizabl
 
 ## License
 
-Cairn is released under the [MIT License](LICENSE).
+Cairn is released under the [MIT License](LICENSE). The release ZIP includes a copy at the top level and inside `Cairn.app/Contents/Resources/LICENSE`.
