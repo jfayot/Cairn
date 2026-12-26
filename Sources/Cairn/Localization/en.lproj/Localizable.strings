@@ -120,6 +120,7 @@
 "sidebar.unfavorite" = "Remove from Favorites";
 "sidebar.locations" = "Locations";
 "sidebar.unmount" = "Unmount “{name}”";
+"sidebar.disconnect" = "Disconnect “{name}”";
 "sidebar.icloud" = "iCloud Drive";
 "sidebar.workspaces" = "Workspaces";
 "sidebar.save" = "Save…";
@@ -202,8 +203,8 @@
 "guide.backups" = "Backups";
 "guide.backupsText" = "Select a newer local file to replace an older one. Cairn keeps a hidden backup beside the file and records its path in Inspector → Log.";
 "guide.connect" = "Connections";
-"guide.connectText" = "Mounted drives appear in the sidebar. Click ⏏ beside a removable volume to unmount it. To mount a network volume, choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. macOS asks for credentials.";
-"guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose the saved profile in Connect.";
+"guide.connectText" = "Choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. In Locations, click ⏏ to disconnect a network share or unmount removable media.";
+"guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose a saved profile in Connect. Disconnecting it in Locations returns its tabs to Home and keeps the profile for later.";
 "guide.remoteText" = "Opening a remote file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text.";
 "guide.git" = "Git and Terminal";
 "guide.gitText" = "Open a local repository. Turn on Show Git status in Settings to see changes beside file names.";
@@ -275,8 +276,8 @@
 
 /* Error */
 "error.noApp" = "No application is associated with this file.";
-"error.volumeBusy" = "Finish active operations and complete or remove queued transfers involving “{name}” before unmounting it.";
-"error.unmounting" = "Cannot start a transfer while “{name}” is being unmounted.";
+"error.volumeBusy" = "Finish active operations and complete or remove queued transfers involving “{name}” before continuing.";
+"error.unmounting" = "Cannot start a transfer while “{name}” is being disconnected.";
 "error.volumeChanged" = "“{name}” is no longer mounted at this location. Check the volume in Locations and try again.";
 "error.trash" = "This item cannot be moved to the Trash.";
 "error.existsFolder" = "This folder already exists.";

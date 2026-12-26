@@ -79,6 +79,8 @@ To unmount removable media, click **⏏** beside the volume in **Locations** or 
 
 Mounted drives are available immediately. For a NAS, press ⌘K and try `smb://server/share`. Cairn uses macOS to mount SMB, AFP and WebDAV volumes when the protocol is available on your Mac. macOS requests credentials. Volumes mounted in Finder are also available in Cairn.
 
+To disconnect a network share, click **⏏** beside its name in **Locations** or right-click it and choose **Disconnect**. This unmounts the selected share for all apps on the Mac. Other shares on the same server stay connected. If macOS reports that the share is busy, close open files and try again.
+
 Optional remote profiles require a recent version of rclone in `/opt/homebrew/bin` or `/usr/local/bin`.
 
 ```sh
@@ -87,6 +89,8 @@ rclone config
 ```
 
 Set up an SFTP, FTP(S), WebDAV, Google Drive, OneDrive or Dropbox profile. Press ⌘K and choose it. For an SFTP profile named `lab`, try `lab:/home/user`. Verify the host in `~/.ssh/known_hosts`. The profile must work without interactive prompts. S3 and NFS profiles are excluded. Cairn does not store server passwords.
+
+Open rclone profiles appear in **Locations** with a trailing colon, such as `lab:`. **Disconnect** returns all tabs using that profile to Home. The profile, credentials and favorites remain available for reconnecting. Finish active operations and complete or remove queued transfers for the location first.
 
 Opening a remote file in an external app creates a temporary copy. To save text changes back to the server, choose **Edit Text…** from the context menu. Copies may remain until macOS cleans up temporary files. Moving files across file systems and sending files to the Trash through rclone are disabled. Remote services have yet to be tested against live servers.
 

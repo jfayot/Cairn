@@ -265,7 +265,7 @@ struct ColumnBrowser: View {
             }.buttonStyle(.plain).help(e.id)
         }.task(id:pane.current) {
             let root = pane.current.parent
-            let result = await Task.detached { (try? Storage.list(root,hidden:false)) ?? [] }.value
+            let result = (try? await Tool.browse { try Storage.list(root,hidden:false) }) ?? []
             if !Task.isCancelled { siblings = result.filter(\.folder).sorted { $0.name < $1.name } }
         }
     }

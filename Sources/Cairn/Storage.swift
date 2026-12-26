@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UniformTypeIdentifiers
 
 let fm = FileManager.default
@@ -9,15 +10,26 @@ struct Problem: LocalizedError {
 }
 
 struct MountedVolume: Identifiable {
+    enum Kind { case fixed, removable, network }
     let url: URL
     let name: String
+    let kind: Kind
     let mountID: NSObject?
     var id: URL { url }
-    var canUnmount: Bool { mountID != nil }
+    var canUnmount: Bool { kind != .fixed && mountID != nil }
+    var actionTitle: String {
+        kind == .network ? tr("sidebar.disconnect",["name":name]) : tr("sidebar.unmount",["name":name])
+    }
+    func contains(_ place: Place) -> Bool {
+        let root = Place(url.path)
+        // Avoid synchronous file system queries against an unreachable server on the main thread.
+        return kind == .network ? root.containsPath(place) : root.contains(place)
+    }
 
-    static func eligible(_ url: URL, local: Bool?, removable: Bool?, ejectable: Bool?, internalDevice: Bool?) -> Bool {
-        url.isFileURL && url.path != "/" && local == true &&
-            (removable == true || ejectable == true || internalDevice == false)
+    static func classify(_ url: URL, local: Bool?, removable: Bool?, ejectable: Bool?, internalDevice: Bool?) -> Kind {
+        guard url.isFileURL, url.path != "/", let local else { return .fixed }
+        if !local { return .network }
+        return removable == true || ejectable == true || internalDevice == false ? .removable : .fixed
     }
 
     static func list() -> [MountedVolume] {
@@ -26,16 +38,16 @@ struct MountedVolume: Identifiable {
         let urls = fm.mountedVolumeURLs(includingResourceValuesForKeys:Array(keys),options:[.skipHiddenVolumes]) ?? []
         return urls.map { url in
             let values = try? url.resourceValues(forKeys:keys)
-            let allowed = eligible(url,local:values?.volumeIsLocal,removable:values?.volumeIsRemovable,
-                                   ejectable:values?.volumeIsEjectable,internalDevice:values?.volumeIsInternal)
-            return MountedVolume(url:url,name:fm.displayName(atPath:url.path),
-                                 mountID:allowed ? values?.volumeIdentifier as? NSObject : nil)
+            let kind = classify(url,local:values?.volumeIsLocal,removable:values?.volumeIsRemovable,
+                                ejectable:values?.volumeIsEjectable,internalDevice:values?.volumeIsInternal)
+            return MountedVolume(url:url,name:fm.displayName(atPath:url.path),kind:kind,
+                                 mountID:values?.volumeIdentifier as? NSObject)
         }
     }
 
     func unmount() async throws {
         // A different device can reuse the same mount point between listing and clicking.
-        guard let mountID, Self.list().contains(where: { $0.url == url && $0.mountID == mountID }) else {
+        guard canUnmount, Self.list().contains(where: { $0.url == url && $0.kind == kind && $0.mountID == mountID }) else {
             throw Problem(tr("error.volumeChanged",["name":name]))
         }
         try await fm.unmountVolume(at:url,options:[.withoutUI])
@@ -69,8 +81,12 @@ struct Place: Hashable, Codable, Identifiable {
             throw Problem(tr("error.invalidName",["name":name]))
         }
     }
+    func containsPath(_ other: Place) -> Bool {
+        remote == other.remote && (path == other.path || other.path.hasPrefix(path == "/" ? "/" : path + "/"))
+    }
     func contains(_ other: Place) -> Bool {
         guard remote == other.remote else { return false }
+        if containsPath(other) { return true }
         if let source = url, var destination = other.url {
             // The final destination usually doesn't exist. Resolve its nearest
             // existing ancestor, then compare physical identities up to root.
@@ -90,7 +106,7 @@ struct Place: Hashable, Codable, Identifiable {
                 }
             }
         }
-        return path == other.path || other.path.hasPrefix(path == "/" ? "/" : path + "/")
+        return false
     }
 }
 
@@ -119,6 +135,23 @@ func formatBytes(_ value: Int64) -> String {
 }
 
 enum Tool {
+    // Only browsing tasks own a cancellable child process. Transfers run independently.
+    @TaskLocal private static var browsingProcess: OSAllocatedUnfairLock<Process?>?
+
+    static func browse<T: Sendable>(_ operation: @escaping @Sendable () throws -> T) async throws -> T {
+        let process = OSAllocatedUnfairLock<Process?>(initialState:nil)
+        let job = Task.detached(priority:.userInitiated) {
+            try Task.checkCancellation()
+            return try $browsingProcess.withValue(process,operation:operation)
+        }
+        return try await withTaskCancellationHandler {
+            try await job.value
+        } onCancel: {
+            job.cancel()
+            if let child = process.withLock({ $0 }), child.isRunning { child.terminate() }
+        }
+    }
+
     @discardableResult
     static func run(_ path: String, _ args: [String], at cwd: URL? = nil, input: Data? = nil, allowed: Set<Int32> = [0]) throws -> Data {
         let p = Process(), out = Pipe()
@@ -145,9 +178,17 @@ enum Tool {
             try input.write(to: file)
             p.standardInput = try FileHandle(forReadingFrom: file)
         }
+        if browsingProcess != nil { try Task.checkCancellation() }
         try p.run()
+        browsingProcess?.withLock { current in
+            if Task.isCancelled {
+                if p.isRunning { p.terminate() }
+            } else { current = p }
+        }
+        defer { browsingProcess?.withLock { $0 = nil } }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        if browsingProcess != nil { try Task.checkCancellation() }
         guard allowed.contains(p.terminationStatus) else {
             let msg = String(decoding: (try Data(contentsOf: err)).suffix(2400), as: UTF8.self)
             throw Problem(msg.isEmpty ? tr("error.exit",["path":path,"code":String(p.terminationStatus)]) : msg)

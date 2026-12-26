@@ -183,6 +183,15 @@ enum PresetFavorites {
         task?.cancel(); delayed?.cancel(); watcher?.cancel(); watcher = nil
         loading = false
     }
+    func returnHome(where matches: (Place) -> Bool) {
+        let reload = matches(current)
+        for (i,tab) in tabs.enumerated() where matches(tab.place) {
+            tabs[i].past.append(tab.place)
+            tabs[i].place = Place(home.path)
+            tabs[i].future.removeAll()
+        }
+        if reload { reset() }
+    }
     func refresh(query: String = "", content: Bool = false) {
         stopLoading()
         let target = current
@@ -191,15 +200,13 @@ enum PresetFavorites {
         loading = true; message = nil; search = query; free = nil
         if !query.isEmpty { filter = ""; selection = [] }
         task = Task {
-            let job = Task.detached(priority: .userInitiated) { () -> ([Entry],Int64?) in
-                let result = try query.isEmpty ? Storage.list(target, hidden: hidden, git: git) :
-                    Search.find(target, query: query, hidden: hidden, content: content)
-                let resources = try? target.url?.resourceValues(forKeys: [.volumeAvailableCapacityKey])
-                let space = resources?.volumeAvailableCapacity.map { Int64($0) }
-                return (result, space)
-            }
             do {
-                let (result, space) = try await withTaskCancellationHandler(operation: { try await job.value }, onCancel: { job.cancel() })
+                let (result, space) = try await Tool.browse {
+                    let result = try query.isEmpty ? Storage.list(target, hidden: hidden, git: git) :
+                        Search.find(target, query: query, hidden: hidden, content: content)
+                    let resources = try? target.url?.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+                    return (result, resources?.volumeAvailableCapacity.map { Int64($0) })
+                }
                 guard !Task.isCancelled else { return }
                 rows = result; free = space
                 selection.formIntersection(Set(result.map(\.id)))
@@ -262,8 +269,8 @@ struct Job: Identifiable {
     }
     let items: [(Place,Place)]
     let moving: Bool
-    func involves(_ root: Place) -> Bool {
-        items.contains { root.contains($0.0) || root.contains($0.1) }
+    func involves(_ matches: (Place) -> Bool) -> Bool {
+        items.contains { matches($0.0) || matches($0.1) }
     }
 }
 @MainActor @Observable final class Browser {
@@ -289,8 +296,9 @@ struct Job: Identifiable {
         didSet { UserDefaults.standard.set(sidebar, forKey:"layoutSidebar") }
     }
     var error: String?
-    private(set) var unmounting: URL?
-    var preview: URL?
+    private(set) var unmounting: MountedVolume?
+    private var previewRemote: String?
+    var preview: URL? { didSet { if preview == nil { previewRemote = nil } } }
     var dialog: Dialog?
     var input = ""
     var editing: Entry?
@@ -308,6 +316,9 @@ struct Job: Identifiable {
     var active: Pane { isLeft ? left : right }
     var other: Pane { isLeft ? right : left }
     var selected: [Entry] { active.chosen }
+    var openRemotes: [String] {
+        Set((left.tabs + right.tabs).compactMap(\.place.remote)).sorted()
+    }
     var busy: Bool { running != nil || tasks > 0 || unmounting != nil }
     init() {
         // Layout is remembered automatically; observers do not fire during init, so restore the values directly.
@@ -366,35 +377,37 @@ struct Job: Identifiable {
         history = Array(history.prefix(250))
     }
     func refresh() { left.refresh(); right.refresh() }
+    private func canLeave(_ name: String, matches: (Place) -> Bool) -> Bool {
+        guard unmounting == nil else { return false }
+        guard tasks == 0, running?.involves(matches) != true, !pending.contains(where:{ $0.involves(matches) }) else {
+            fail(tr("error.volumeBusy",["name":name]))
+            return false
+        }
+        return true
+    }
+    func disconnect(remote: String) {
+        // rclone uses a separate command per operation. Keep its saved configuration intact.
+        func matches(_ place: Place) -> Bool { place.remote == remote }
+        guard openRemotes.contains(remote), canLeave(remote,matches:matches) else { return }
+        if previewRemote == remote { preview = nil }
+        for pane in [left,right] { pane.returnHome(where:matches) }
+        log("✓ " + tr("sidebar.disconnect",["name":remote]))
+    }
     func unmount(_ volume: MountedVolume,
                  perform: (MountedVolume) async throws -> Void = { try await $0.unmount() }) async {
-        guard volume.canUnmount, unmounting == nil else { return }
         let root = Place(volume.url.path)
-        guard tasks == 0, running?.involves(root) != true, !pending.contains(where:{ $0.involves(root) }) else {
-            fail(tr("error.volumeBusy",["name":volume.name]))
-            return
-        }
-        unmounting = volume.url
+        guard volume.canUnmount, canLeave(volume.name,matches:volume.contains) else { return }
+        unmounting = volume
         defer { unmounting = nil }
-        let action = tr("sidebar.unmount",["name":volume.name])
+        let action = volume.actionTitle
         log(action + "…")
-        // Resolve aliases while the volume is still mounted.
-        let affected = Set((left.tabs + right.tabs).map(\.place).filter(root.contains))
-        if let preview, root.contains(Place(preview.path)) { self.preview = nil }
+        let affected = Set((left.tabs + right.tabs).map(\.place).filter(volume.contains))
+        if let preview, volume.contains(Place(preview.path)) { self.preview = nil }
         for pane in [left,right] where affected.contains(pane.current) { pane.stopLoading() }
         do {
             try await perform(volume)
-            func removed(_ place: Place) -> Bool {
-                affected.contains(place) || (place.remote == nil && (place == root || place.path.hasPrefix(root.path + "/")))
-            }
             for pane in [left,right] {
-                let reload = removed(pane.current)
-                for (i,tab) in pane.tabs.enumerated() where removed(tab.place) {
-                    pane.tabs[i].past.append(tab.place)
-                    pane.tabs[i].place = Place(home.path)
-                    pane.tabs[i].future.removeAll()
-                }
-                if reload { pane.reset() }
+                pane.returnHome { affected.contains($0) || root.containsPath($0) }
             }
             log("✓ " + action)
         } catch {
@@ -425,8 +438,8 @@ struct Job: Identifiable {
     func enqueue(_ items: [(Place,Place)], move: Bool = false) {
         guard !items.isEmpty else { return }
         let job = Job(items:items,moving:move)
-        if let unmounting, job.involves(Place(unmounting.path)) {
-            fail(tr("error.unmounting",["name":unmounting.lastPathComponent]))
+        if let unmounting, job.involves(unmounting.contains) {
+            fail(tr("error.unmounting",["name":unmounting.name]))
             return
         }
         pending.append(job)
@@ -469,7 +482,10 @@ struct Job: Identifiable {
     }
     func previewItem() {
         guard let e = selected.first, !e.folder || e.place.remote == nil else { return }
-        work(tr("menu.quickLook"), refreshAfter:false, { try Storage.localCopy(e.place) }) { self.preview = $0 }
+        work(tr("menu.quickLook"), refreshAfter:false, { try Storage.localCopy(e.place) }) {
+            self.previewRemote = e.place.remote
+            self.preview = $0
+        }
     }
     func parent() {
         if linked && dual { other.go(other.current.parent) }

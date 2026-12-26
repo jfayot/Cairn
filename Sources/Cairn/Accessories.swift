@@ -4,9 +4,7 @@ import Quartz
 struct Sidebar: View {
     @Environment(Browser.self) var app
     @State private var volumes = [MountedVolume]()
-    func places() {
-        volumes = MountedVolume.list()
-    }
+    @State private var volumeRevision = 0
     var body: some View {
         List {
             Section(tr("sidebar.favorites")) {
@@ -19,7 +17,20 @@ struct Sidebar: View {
                 }
             }
             Section(tr("sidebar.locations")) {
-                ForEach(volumes) { volume in volumeRow(volume) }
+                ForEach(volumes) { volume in
+                    let icon = volume.kind == .network ? "network" : (volume.url.path == "/" ? "internaldrive" : "externaldrive")
+                    locationRow(volume.name,icon,Place(volume.url.path),
+                                actionTitle:volume.canUnmount ? volume.actionTitle : nil,
+                                inProgress:app.unmounting?.url == volume.url) {
+                        Task { await app.unmount(volume) }
+                    }
+                }
+                ForEach(app.openRemotes,id:\.self) { remote in
+                    locationRow(remote + ":","network",Place("/",on:remote),
+                                actionTitle:tr("sidebar.disconnect",["name":remote])) {
+                        app.disconnect(remote:remote)
+                    }
+                }
                 let cloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
                 if fm.fileExists(atPath:cloud.path) { row(tr("sidebar.icloud"),"icloud",Place(cloud.path)) }
                 Button { app.show(.connect) } label: { Label(tr("menu.connect"),systemImage:"network") }.buttonStyle(.plain)
@@ -36,29 +47,33 @@ struct Sidebar: View {
                 Button { app.show(.workspace) } label: { Label(tr("sidebar.save"),systemImage:"plus.circle") }.buttonStyle(.plain)
                     .help(tr("help.saveWorkspace"))
             }
-        }.listStyle(.sidebar).onAppear { places() }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in places() }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in places() }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in places() }
+        }.listStyle(.sidebar)
+            .task(id:volumeRevision) {
+                let mounted = await Task.detached { MountedVolume.list() }.value
+                if !Task.isCancelled { volumes = mounted }
+            }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in volumeRevision += 1 }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in volumeRevision += 1 }
+            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in volumeRevision += 1 }
     }
-    private func volumeRow(_ volume: MountedVolume) -> some View {
-        let place = Place(volume.url.path)
-        let title = tr("sidebar.unmount",["name":volume.name])
-        let unmount: () -> Void = { Task { await app.unmount(volume) } }
-        return HStack(spacing:4) {
-            row(volume.name,place.path == "/" ? "internaldrive":"externaldrive",place)
-            if app.unmounting == volume.url {
-                ProgressView().controlSize(.small).accessibilityLabel(title)
-            } else if volume.canUnmount {
-                Button(action:unmount) { Image(systemName:"eject.fill").frame(width:20,height:20) }
-                    .buttonStyle(.borderless).accessibilityLabel(title).help(title)
-                    .disabled(app.unmounting != nil)
+    private func locationRow(_ name: String,_ icon: String,_ place: Place, actionTitle: String?,
+                             inProgress: Bool = false, action: @escaping () -> Void) -> some View {
+        HStack(spacing:4) {
+            row(name,icon,place)
+            if let actionTitle {
+                if inProgress {
+                    ProgressView().controlSize(.small).accessibilityLabel(actionTitle)
+                } else {
+                    Button(action:action) { Image(systemName:"eject.fill").frame(width:20,height:20) }
+                        .buttonStyle(.borderless).accessibilityLabel(actionTitle).help(actionTitle)
+                        .disabled(app.unmounting != nil)
+                }
             }
         }
         .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.13) : Color.clear)
         .contextMenu {
-            if volume.canUnmount {
-                Button(title,systemImage:"eject",action:unmount).disabled(app.unmounting != nil)
+            if let actionTitle {
+                Button(actionTitle,systemImage:"eject",action:action).disabled(app.unmounting != nil)
             }
         }
     }
