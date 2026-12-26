@@ -1,0 +1,236 @@
+import Foundation
+import UniformTypeIdentifiers
+
+let fm = FileManager.default
+let home = fm.homeDirectoryForCurrentUser
+struct Problem: LocalizedError {
+    let errorDescription: String?
+    init(_ text: String) { errorDescription = text }
+}
+
+struct Place: Hashable, Codable, Identifiable {
+    var path: String
+    var remote: String?
+    init(_ path: String, on remote: String? = nil) {
+        var parts = [Substring]()
+        for component in path.split(separator:"/") {
+            if component == ".." { _ = parts.popLast() }
+            else if component != "." { parts.append(component) }
+        }
+        self.path = "/" + parts.joined(separator:"/")
+        self.remote = remote
+    }
+    var id: String { (remote.map { $0 + ":" } ?? "") + path }
+    var title: String { path == "/" ? remote ?? "Macintosh HD" : (path as NSString).lastPathComponent }
+    var url: URL? { remote == nil ? URL(fileURLWithPath: path) : nil }
+    var parent: Place { path == "/" ? self : Place((path as NSString).deletingLastPathComponent, on: remote) }
+    func child(_ name: String) -> Place { Place((path as NSString).appendingPathComponent(name), on: remote) }
+    var ancestors: [Place] {
+        var list = [self]
+        while let last = list.last, last.path != "/" && last.parent != last { list.append(last.parent) }
+        return list.reversed()
+    }
+    static func validate(_ name: String) throws {
+        guard !["", ".", ".."].contains(name), !name.contains("/"), !name.contains("\0") else {
+            throw Problem(tr("error.invalidName",["name":name]))
+        }
+    }
+    func contains(_ other: Place) -> Bool {
+        guard remote == other.remote else { return false }
+        if let source = url, var destination = other.url {
+            // The final destination usually doesn't exist. Resolve its nearest
+            // existing ancestor, then compare physical identities up to root.
+            while destination.path != "/" && !fm.fileExists(atPath: destination.path) {
+                destination.deleteLastPathComponent()
+            }
+            destination = destination.resolvingSymlinksInPath()
+            var src = stat()
+            if stat(source.path, &src) == 0 {
+                while true {
+                    var dst = stat()
+                    if stat(destination.path, &dst) == 0 && dst.st_dev == src.st_dev && dst.st_ino == src.st_ino {
+                        return true
+                    }
+                    if destination.path == "/" { break }
+                    destination.deleteLastPathComponent()
+                }
+            }
+        }
+        return path == other.path || other.path.hasPrefix(path == "/" ? "/" : path + "/")
+    }
+}
+
+struct Entry: Identifiable, Hashable {
+    let place: Place
+    var folder: Bool
+    var size: Int64 = 0
+    var date: Date = .distantPast
+    var tags: [String] = []
+    var git = ""
+    var link = false
+    var id: String { place.id }
+    var name: String { place.title }
+    var ext: String { (name as NSString).pathExtension.lowercased() }
+    var kind: String { folder ? tr("pane.folder") : UTType(filenameExtension: ext)?.localizedDescription ?? tr("pane.file") }
+    var bytes: String { folder ? "—" : formatBytes(size) }
+    var modified: String {
+        date == .distantPast ? "—" : date.formatted(.dateTime.day().month(.twoDigits).year(.twoDigits)
+            .hour().minute().locale(Localization.shared.locale))
+    }
+}
+func formatBytes(_ value: Int64) -> String {
+    value.formatted(.byteCount(style:.file).locale(Localization.shared.locale))
+}
+
+enum Tool {
+    @discardableResult
+    static func run(_ path: String, _ args: [String], at cwd: URL? = nil, input: Data? = nil, allowed: Set<Int32> = [0]) throws -> Data {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: path)
+        p.arguments = args
+        p.currentDirectoryURL = cwd
+        p.standardOutput = out
+        p.standardInput = FileHandle.nullDevice
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        p.environment = env
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: tmp, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: tmp) }
+        let err = tmp.appendingPathComponent("stderr")
+        try Data().write(to: err)
+        let log = try FileHandle(forWritingTo: err)
+        defer { try? log.close() }
+        p.standardError = log
+        if let input {
+            let file = tmp.appendingPathComponent("stdin")
+            try input.write(to: file)
+            p.standardInput = try FileHandle(forReadingFrom: file)
+        }
+        try p.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard allowed.contains(p.terminationStatus) else {
+            let msg = String(decoding: (try Data(contentsOf: err)).suffix(2400), as: UTF8.self)
+            throw Problem(msg.isEmpty ? tr("error.exit",["path":path,"code":String(p.terminationStatus)]) : msg)
+        }
+        return data
+    }
+
+    static var rclone: String? {
+        ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"].first { fm.isExecutableFile(atPath: $0) }
+    }
+    static func cloud(_ cmd: String, _ args: [String], flags: [String] = []) throws -> Data {
+        guard let rclone else { throw Problem(tr("error.rclone")) }
+        return try run(rclone, [cmd, "--ask-password=false", "--retries=1", "--contimeout=12s",
+                                "--sftp-known-hosts-file", home.appendingPathComponent(".ssh/known_hosts").path,
+                                ] + flags + ["--"] + args)
+    }
+
+    static func remotes() throws -> [String] {
+        try decodeProfiles(cloud("listremotes", [], flags:["--json"]))
+    }
+
+    static func decodeProfiles(_ data: Data) throws -> [String] {
+        let objects = try JSONSerialization.jsonObject(with:data) as? [[String:Any]] ?? []
+        let supported = Set(["sftp","ftp","webdav","drive","onedrive","dropbox","b2","swift","smb","box","pcloud","icloud"])
+        return objects.compactMap { row -> String? in
+            guard let backend = (row["type"] ?? row["Type"]) as? String, supported.contains(backend),
+                  let name = (row["name"] ?? row["Name"]) as? String else { return nil }
+            return name.hasSuffix(":") ? String(name.dropLast()) : name
+        }.sorted()
+    }
+
+    static func gitStatus(_ folder: URL) -> [String:String] {
+        guard let data = try? run("/usr/bin/git", ["-c","core.fsmonitor=false","-c","status.relativePaths=true",
+            "status","--short","-z","--no-renames","--untracked-files=normal","--","."], at: folder) else { return [:] }
+        var result = [String:String]()
+        for row in String(decoding: data, as: UTF8.self).split(separator: "\0") {
+            guard let name = row.dropFirst(3).split(separator: "/").first else { continue }
+            result[String(name)] = row.prefix(2).trimmingCharacters(in: .whitespaces)
+        }
+        return result
+    }
+}
+
+enum Storage {
+    struct RemoteRow: Decodable {
+        let Name: String
+        let IsDir: Bool
+        let Size: Int64
+        let ModTime: String?
+    }
+    static func list(_ root: Place, hidden: Bool, git: Bool = false) throws -> [Entry] {
+        guard let url = root.url else {
+            let rows = try JSONDecoder().decode([RemoteRow].self, from: Tool.cloud("lsjson", [root.id]))
+            guard Set(rows.map(\.Name)).count == rows.count else { throw Problem(tr("error.duplicates")) }
+            let iso = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
+            fractional.formatOptions.insert(.withFractionalSeconds)
+            return try rows.filter { hidden || !$0.Name.hasPrefix(".") }.map {
+                try Place.validate($0.Name)
+                let time = $0.ModTime ?? ""
+                return Entry(place: root.child($0.Name), folder: $0.IsDir, size: $0.Size,
+                             date: fractional.date(from: time) ?? iso.date(from: time) ?? .distantPast)
+            }
+        }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey,.fileSizeKey,.contentModificationDateKey,.tagNamesKey]
+        let urls = try fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: hidden ? [] : .skipsHiddenFiles)
+        let status = git ? Tool.gitStatus(url) : [:]
+        return urls.compactMap { u in
+            guard let v = try? u.resourceValues(forKeys: keys) else { return nil }
+            let link = v.isSymbolicLink == true
+            let dir = link ? (try? u.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory : v.isDirectory
+            return Entry(place: root.child(u.lastPathComponent), folder: dir == true && v.isPackage != true,
+                         size: Int64(v.fileSize ?? 0), date: v.contentModificationDate ?? .distantPast,
+                         tags: v.tagNames ?? [], git: status[u.lastPathComponent] ?? "", link: link)
+        }
+    }
+    static func exists(_ item: Place) throws -> Bool {
+        if let u = item.url { return fm.fileExists(atPath: u.path) || (try? fm.destinationOfSymbolicLink(atPath: u.path)) != nil }
+        return try list(item.parent, hidden: true).contains { $0.name == item.title }
+    }
+    static func mkdir(_ item: Place) throws {
+        if let url = item.url { try fm.createDirectory(at: url, withIntermediateDirectories: false) }
+        else { _ = try Tool.cloud("mkdir", [item.id]) }
+    }
+    static func transfer(_ source: Place, to dest: Place, moving: Bool = false) throws {
+        guard !source.contains(dest) else { throw Problem(tr("error.destination")) }
+        guard try !exists(dest) else { throw Problem(tr("error.exists",["name":dest.title])) }
+        if let from = source.url, let to = dest.url {
+            if moving { try fm.moveItem(at: from, to: to) }
+            else { try fm.copyItem(at: from, to: to) }
+        } else {
+            guard !moving || source.remote == dest.remote else {
+                throw Problem(tr("error.crossMove"))
+            }
+
+            _ = try Tool.cloud(moving ? "moveto" : "copyto", [source.id,dest.id],flags:["--immutable"])
+        }
+    }
+
+    static func temporary(_ name: String) throws -> URL {
+        try Place.validate(name)
+        let base = fm.temporaryDirectory.appendingPathComponent("Cairn-" + UUID().uuidString)
+        try fm.createDirectory(at: base, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        return base.appendingPathComponent(name)
+    }
+    static func localCopy(_ item: Place) throws -> URL {
+        if let url = item.url { return url }
+        let target = try temporary(item.title)
+        try transfer(item, to: Place(target.path))
+        return target
+    }
+    static func renamePlan(_ entries: [Entry], find: String, replacement: String, prefix: String) throws -> [(Place,Place)] {
+        var seen = Set<Place>()
+        return try entries.enumerated().compactMap { idx, e in
+            let base = find.isEmpty ? e.name : e.name.replacingOccurrences(of: find, with: replacement)
+            let name = prefix.replacingOccurrences(of: "{n}", with: String(format: "%03d", idx+1)) + base
+            try Place.validate(name)
+            let destination = e.place.parent.child(name)
+            guard seen.insert(destination).inserted else { throw Problem(tr("error.renameDuplicate")) }
+            return e.place == destination ? nil : (e.place, destination)
+        }
+    }
+}

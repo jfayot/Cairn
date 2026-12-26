@@ -1,0 +1,7 @@
+"NSAppleEventsUsageDescription" = "Cairn demande à macOS de monter le volume choisi.";
+"NSLocalNetworkUsageDescription" = "Cairn se connecte au serveur que vous avez choisi sur votre réseau local.";
+"NSDocumentsFolderUsageDescription" = "Cairn affiche et gère les fichiers de votre dossier Documents.";
+"NSDownloadsFolderUsageDescription" = "Cairn affiche et gère les fichiers de votre dossier Téléchargements.";
+"NSDesktopFolderUsageDescription" = "Cairn affiche et gère les fichiers du bureau.";
+"NSRemovableVolumesUsageDescription" = "Cairn permet de parcourir les supports externes connectés.";
+"NSNetworkVolumesUsageDescription" = "Cairn permet de parcourir les volumes réseau connectés.";

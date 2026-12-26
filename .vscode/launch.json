@@ -1,0 +1,24 @@
+{
+  "configurations": [
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:cairn}",
+      "name": "Debug Cairn",
+      "target": "Cairn",
+      "configuration": "debug",
+      "preLaunchTask": "swift: Build Debug Cairn"
+    },
+    {
+      "type": "swift",
+      "request": "launch",
+      "args": [],
+      "cwd": "${workspaceFolder:cairn}",
+      "name": "Release Cairn",
+      "target": "Cairn",
+      "configuration": "release",
+      "preLaunchTask": "swift: Build Release Cairn"
+    }
+  ]
+}

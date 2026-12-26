@@ -1,0 +1,289 @@
+/* Language */
+"language.name" = "English";
+
+/* Settings */
+"settings.language" = "Language";
+"settings.restart" = "Restart Cairn to update the standard macOS menus.";
+"settings.appearance" = "Appearance";
+"settings.system" = "System";
+"settings.light" = "Light";
+"settings.dark" = "Dark";
+"settings.hidden" = "Show hidden files";
+"settings.git" = "Show Git status";
+
+/* Menu */
+"menu.newTab" = "New Tab";
+"menu.closeTab" = "Close Tab";
+"menu.newFolder" = "New Folder…";
+"menu.newFile" = "New File…";
+"menu.connect" = "Connect…";
+"menu.search" = "Search…";
+"menu.navigation" = "Navigation";
+"menu.quickOpen" = "Quick Open…";
+"menu.parent" = "Enclosing Folder";
+"menu.open" = "Open";
+"menu.goTo" = "Go to Folder…";
+"menu.refresh" = "Refresh";
+"menu.hidden" = "Hidden Files";
+"menu.switchPane" = "Switch Panes";
+"menu.inspector" = "Inspector";
+"menu.favorite" = "Toggle Favorite";
+"menu.terminal" = "Terminal";
+"menu.operations" = "Operations";
+"menu.copyToOther" = "Copy to Other Pane";
+"menu.moveToOther" = "Move to Other Pane";
+"menu.compareFiles" = "Compare Files…";
+"menu.compareFolders" = "Compare Folders…";
+"menu.copyFiles" = "Copy Files";
+"menu.pasteFiles" = "Paste Files";
+"menu.rename" = "Rename…";
+"menu.trash" = "Move to Trash";
+"menu.saveWorkspace" = "Save Workspace…";
+"menu.openWith" = "Open With";
+"menu.openNewTab" = "Open in New Tab";
+"menu.toggleFavorite" = "Add to or Remove from Favorites";
+"menu.quickLook" = "Quick Look";
+"menu.edit" = "Edit Text…";
+"menu.copyPath" = "Copy Path";
+"menu.finder" = "Show in Finder";
+"menu.tags" = "Tags…";
+"menu.compress" = "Compress";
+"menu.extract" = "Extract";
+"menu.paste" = "Paste";
+
+/* Toolbar */
+"toolbar.sidebar" = "Sidebar";
+"toolbar.back" = "Back";
+"toolbar.forward" = "Forward";
+"toolbar.connect" = "Connect";
+"toolbar.connectHelp" = "Connect to Server";
+"toolbar.create" = "Create";
+"toolbar.view" = "View";
+"toolbar.dual" = "Dual Panes";
+"toolbar.stacked" = "Stack Panes";
+"toolbar.linked" = "Linked Navigation";
+"toolbar.layout" = "Layout";
+"toolbar.copy" = "Copy";
+"toolbar.compare" = "Compare";
+"toolbar.search" = "Search";
+"toolbar.activity" = "Activity";
+
+/* View */
+"view.list" = "List";
+"view.grid" = "Grid";
+"view.columns" = "Columns";
+
+/* Git */
+"git.refresh" = "Refresh Git Status";
+"git.stage" = "Stage Selection";
+"git.commit" = "Commit…";
+"git.pull" = "Pull (Fast-Forward Only)";
+"git.push" = "Push";
+"git.title" = "Git";
+
+/* Alert */
+"alert.interrupted" = "Operation Interrupted";
+"alert.trashOne" = "Move one item to the Trash?";
+"alert.trashMany" = "Move {count} items to the Trash?";
+
+/* Action */
+"action.ok" = "OK";
+"action.close" = "Close";
+"action.cancel" = "Cancel";
+"action.save" = "Save";
+"action.confirm" = "Confirm";
+"action.remove" = "Remove";
+
+/* Sidebar */
+"sidebar.desktop" = "Desktop";
+"sidebar.documents" = "Documents";
+"sidebar.downloads" = "Downloads";
+"sidebar.pictures" = "Pictures";
+"sidebar.music" = "Music";
+"sidebar.movies" = "Movies";
+"sidebar.favorites" = "Favorites";
+"sidebar.applications" = "Applications";
+"sidebar.unfavorite" = "Remove from Favorites";
+"sidebar.locations" = "Locations";
+"sidebar.icloud" = "iCloud Drive";
+"sidebar.workspaces" = "Workspaces";
+"sidebar.save" = "Save…";
+
+/* Inspector */
+"inspector.info" = "Info";
+"inspector.activity" = "Activity";
+"inspector.log" = "Log";
+"inspector.modified" = "Modified";
+"inspector.empty" = "Select an item.";
+"inspector.stop" = "Stop After This Item";
+"inspector.noTransfers" = "No transfers";
+"inspector.pause" = "Pause Queue";
+
+/* Pane */
+"pane.search" = "Search · {query}";
+"pane.inaccessible" = "Folder Unavailable";
+"pane.loading" = "Loading…";
+"pane.empty" = "Empty Folder";
+"pane.noResults" = "No Results";
+"pane.name" = "Name";
+"pane.size" = "Size";
+"pane.modified" = "Modified";
+"pane.kind" = "Kind";
+"pane.folder" = "Folder";
+"pane.file" = "File";
+"pane.sort" = "Sort by";
+"pane.ascending" = "Ascending";
+"pane.item" = "1 item";
+"pane.items" = "{count} items";
+"pane.selectedOne" = "1 selected";
+"pane.selectedMany" = "{count} selected";
+"pane.free" = "· {size} free";
+"pane.filter" = "Filter";
+
+/* Dialog */
+"dialog.newFolder" = "New Folder";
+"dialog.newFile" = "New File";
+"dialog.rename" = "Rename";
+"dialog.goTo" = "Go to Folder";
+"dialog.workspace" = "Save Workspace";
+"dialog.multi" = "Batch Rename";
+"dialog.search" = "Search Subfolders";
+"dialog.compare" = "Compare and Sync";
+"dialog.quick" = "Quick Open";
+"dialog.archive" = "ZIP Contents";
+"dialog.diff" = "File Differences";
+"dialog.commit" = "Create Git Commit";
+"dialog.tags" = "Finder Tags";
+"dialog.edit" = "Edit Text";
+
+/* Search */
+"search.contents" = "Search inside local UTF-8 text files smaller than 4 MB";
+"search.limit" = "Results are limited to 5,000 items.";
+
+/* Tags */
+"tags.hint" = "Separate tags with commas. These tags will replace the current tags.";
+
+/* Commit */
+"commit.hint" = "This commit will include all staged changes in this repository.";
+
+/* Hint */
+"hint.server" = "smb://nas/share, https://server/dav or profile:/";
+"hint.search" = "Name, extension or tag";
+"hint.commit" = "Commit message";
+"hint.tags" = "Work, Archives";
+"hint.quick" = "Favorite, tab or item in this folder";
+
+/* Rename */
+"rename.find" = "Find";
+"rename.replace" = "Replace with";
+"rename.prefix" = "Optional prefix, e.g. {n}-";
+
+/* Connect */
+"connect.mount" = "For SMB, AFP or WebDAV, macOS will ask for your credentials. The volume will appear under Locations.";
+"connect.profiles" = "rclone Profiles";
+"connect.setup" = "For SFTP, FTP(S), WebDAV or cloud services, create a profile in Terminal.";
+"connect.choose" = "Select a profile";
+
+/* Sync */
+"sync.leftToRight" = "Left → Right";
+"sync.rightToLeft" = "Right → Left";
+"sync.both" = "Both Ways";
+"sync.noChanges" = "No differences in size or modification date found.";
+"sync.explanation" = "Missing folders are copied in full, including hidden files. Select a newer local file to replace the older version. Cairn keeps a hidden backup beside the file and records its path in the log.";
+"sync.uncheck" = "Deselect All";
+"sync.apply" = "Add {add} · Replace {replace}";
+"sync.rightOnly" = "Right only";
+"sync.leftOnly" = "Left only";
+"sync.conflict" = "Conflict";
+"sync.leftNewer" = "Newer on the left";
+"sync.rightNewer" = "Newer on the right";
+
+/* Inspection */
+"inspection.identical" = "Files are identical.";
+"inspection.filter" = "Filter archive paths";
+"inspection.extract" = "Extract to a New Folder";
+
+/* Job */
+"job.copy" = "Copy · {count} → {destination}";
+"job.move" = "Move · {count} → {destination}";
+
+/* Log */
+"log.create" = "Create {name}";
+"log.open" = "Open {name}";
+"log.save" = "Save {name}";
+"log.temporary" = "Opened a temporary copy. Use Edit Text to save changes to the server.";
+"log.trash" = "Move to Trash";
+"log.mount" = "Mount volume";
+"log.tags" = "Tags";
+"log.sync" = "Sync";
+"log.backup" = "Backup {path}";
+
+/* Error */
+"error.noApp" = "No application is associated with this file.";
+"error.trash" = "This item cannot be moved to the Trash.";
+"error.existsFolder" = "This folder already exists.";
+"error.sameFolder" = "Select files from the same folder.";
+"error.invalidName" = "Invalid name “{name}”.";
+"error.exit" = "{path} exited with code {code}.";
+"error.rclone" = "Install rclone with brew install rclone, then create a profile with rclone config.";
+"error.duplicates" = "This folder contains duplicate names.";
+"error.destination" = "The destination is the source folder or a folder inside it.";
+"error.exists" = "“{name}” already exists. Nothing was replaced.";
+"error.crossMove" = "To transfer between file systems, use Copy and verify the copy.";
+"error.renameDuplicate" = "Multiple items would have the same name.";
+"error.compareRoots" = "Choose two different folders that are not nested inside one another.";
+"error.ambiguous" = "Multiple items share the name “{name}”.";
+"error.update" = "These files cannot be synchronized.";
+"error.changed" = "“{name}” has changed since the scan.";
+"error.editSize" = "Select a regular text file no larger than 4 MB.";
+"error.encoding" = "This file is not UTF-8 text.";
+"error.nameTaken" = "The name “{name}” is already in use.";
+"error.address" = "Enter a URL without a password or use an existing rclone profile.";
+"error.selection" = "Selection unavailable.";
+"error.editChanged" = "The file has changed since you opened it. Saving was canceled.";
+"error.compareSize" = "Select one text file no larger than 2 MB in each pane.";
+
+/* Tooltips */
+"help.showSidebar" = "Show the sidebar";
+"help.hideSidebar" = "Hide the sidebar";
+"help.back" = "Go back to {path}";
+"help.forward" = "Go forward to {path}";
+"help.create" = "Create a file, folder or tab, or save a workspace";
+"help.layout" = "Arrange panes, link navigation or show hidden files";
+"help.terminal" = "Open Terminal in the current folder (⇧⌘T)";
+"help.git" = "Show Git actions for the current folder";
+"help.search" = "Search this folder and its subfolders (⌘F)";
+"help.activity" = "View current and queued transfers";
+"help.showInspector" = "Show the inspector (⌘I)";
+"help.hideInspector" = "Hide the inspector (⌘I)";
+"help.ancestors" = "Show earlier folders in this path";
+"help.addFavorite" = "Add to Favorites";
+"help.closeSearch" = "Return to the current folder";
+"help.sortAscending" = "Change sorting (currently {key}, ascending)";
+"help.sortDescending" = "Change sorting (currently {key}, descending)";
+"help.filter" = "Filter the displayed items by name or tag";
+"help.clearFilter" = "Clear the filter";
+"help.link" = "Symbolic link";
+"help.untracked" = "Git isn’t tracking this item";
+"help.gitStatus" = "Git status ({status})";
+"help.restoreWorkspace" = "Restore the tabs and views saved in “{name}”";
+"help.saveWorkspace" = "Save both panes’ tabs and views as a workspace";
+"help.info" = "Preview the selected item and view its details";
+"help.log" = "View operations and errors from this session";
+"help.progress" = "Items transferred · {done} of {total}";
+"help.stop" = "Skip the rest of this batch after the current item";
+"help.pause" = "Finish the current batch before pausing the queue";
+"help.resume" = "Resume queued transfers";
+"help.removeTransfer" = "Remove this transfer from the queue";
+"help.language" = "Choose the language for Cairn";
+"help.appearance" = "Match macOS or use light or dark mode";
+"help.hidden" = "Include hidden files and folders in both panes";
+"help.gitBadges" = "Show Git status next to file names";
+"help.find" = "Find this text in each selected name";
+"help.replace" = "Leave empty to remove the matching text";
+"help.prefix" = "Use {n} to number files starting at 001";
+"help.direction" = "Choose which way to copy the selected changes";
+"help.includeChange" = "Include this item in the sync";
+"help.applySync" = "Copy the selected changes in the chosen direction";
+"help.quickOpen" = "Press Return to open the first match";
+"help.extract" = "Extract the files into a new folder beside the ZIP archive";

@@ -1,0 +1,140 @@
+import Testing
+import Foundation
+@testable import Cairn
+
+struct Sandbox {
+    let dir = fm.temporaryDirectory.appendingPathComponent("Cairn-tests-" + UUID().uuidString)
+    let a: Place, b: Place
+    init() throws {
+        a = Place(dir.appendingPathComponent("A").path)
+        b = Place(dir.appendingPathComponent("B").path)
+        try fm.createDirectory(at:dir,withIntermediateDirectories:false)
+        try Storage.mkdir(a); try Storage.mkdir(b)
+    }
+    func write(_ p: Place, _ s: String = "Hello") throws { try Data(s.utf8).write(to:p.url!,options:.withoutOverwriting) }
+    func clean() { try? fm.removeItem(at:dir) }
+}
+@Test func names() throws {
+    for name in [".","..","","abc/def","a\0b"] { #expect(throws:Problem.self) { try Place.validate(name) } }
+    try Place.validate("Résumé & $1.txt")
+    #expect(Place("/a/b",on:"test").ancestors.map(\.id) == ["test:/","test:/a","test:/a/b"])
+}
+@Test func copyMove() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("résumé #1.txt"), dest = s.b.child(file.title)
+    try s.write(file)
+    try Storage.transfer(file,to:dest)
+    #expect(try Data(contentsOf:dest.url!) == Data("Hello".utf8))
+    #expect(throws:Problem.self) { try Storage.transfer(file,to:dest,moving:true) }
+    #expect(try Storage.exists(file))
+    try Storage.transfer(dest,to:s.b.child("renamed résumé"),moving:true)
+    #expect(try !Storage.exists(dest))
+    #expect(try Storage.exists(s.b.child("renamed résumé")))
+}
+@Test func nestedProtection() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let sub = s.a.child("sub")
+    try Storage.mkdir(sub)
+    #expect(throws:Problem.self) { try Storage.transfer(s.a,to:sub.child("A")) }
+    #expect(throws:Problem.self) { try Sync.compare(s.a,sub,hidden:true) }
+    try fm.createSymbolicLink(at:s.b.child("alias").url!,withDestinationURL:sub.url!)
+    try #require(s.a.contains(s.b.child("alias/A")))
+    #expect(throws:Problem.self) { try Storage.transfer(s.a,to:s.b.child("alias/A")) }
+}
+@Test func searchAndHidden() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    try s.write(s.a.child(".hidden"))
+    try Storage.mkdir(s.a.child("sub"))
+    try s.write(s.a.child("sub/test.txt"))
+    #expect(try Storage.list(s.a,hidden:false).count == 1)
+    #expect(try Storage.list(s.a,hidden:true).count == 2)
+    #expect(try Search.find(s.a,query:"HELLO",hidden:false,content:true).map(\.name) == ["test.txt"])
+    #expect(try Search.find(s.a,query:"test",hidden:true,content:false).count == 1)
+}
+@Test func comparison() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    for p in [s.a,s.b] { try Storage.mkdir(p.child("d")) }
+    try s.write(s.a.child("d/one"))
+    try s.write(s.b.child("two"))
+    try s.write(s.a.child("conflict"),"123")
+    try s.write(s.b.child("conflict"),"4567")
+    let changes = try Sync.compare(s.a,s.b,hidden:true)
+    #expect(changes.count == 3)
+    let all = Sync.additions(changes,left:s.a,right:s.b,direction:2)
+    #expect(all.count == 2)
+    #expect(Sync.additions(changes,left:s.a,right:s.b,direction:0).count == 1)
+    for (from,to) in all { try Storage.transfer(from,to:to) }
+    #expect(try Sync.compare(s.a,s.b,hidden:true).map(\.id) == ["conflict"])
+    #expect(try String(contentsOf:s.b.child("conflict").url!,encoding:.utf8) == "4567")
+}
+@Test func batchRename() throws {
+    let items = ["a","b"].map { Entry(place:Place("/" + $0 + ".txt"),folder:false) }
+    let plan = try Storage.renamePlan(items,find:"txt",replacement:"md",prefix:"{n}_")
+    #expect(plan.map { $0.1.title } == ["001_a.md","002_b.md"])
+    #expect(throws:Problem.self) { try Storage.renamePlan(items,find:"a",replacement:"b",prefix:"") }
+}
+@Test func zipRoundTrip() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    try s.write(s.a.child("-t.txt"))
+    let zip = s.b.child("a.zip")
+    try Tool.run("/usr/bin/zip",["-qry",zip.path,"--","-t.txt"],at:s.a.url)
+    try Tool.run("/usr/bin/ditto",["-x","-k",zip.path,s.b.path])
+    #expect(try Storage.exists(s.b.child("-t.txt")))
+}
+@Test @MainActor func tabsAndHistory() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let p = Pane(s.a.url!)
+    p.go(s.b); p.back()
+    #expect(p.current == s.a)
+    p.back(true)
+    #expect(p.current == s.b)
+    p.go(s.a,new:true)
+    #expect(p.tabs.count == 2)
+    p.close(1)
+    #expect(p.current == s.b)
+    p.task?.cancel()
+}
+
+@Test func remoteProfiles() throws {
+    let json = #"[{"name":"lab","type":"sftp"},{"Name":"docs:","Type":"webdav"},{"name":"skip","type":"s3"},{"name":"other","type":"nfs"}]"#
+    #expect(try Tool.decodeProfiles(Data(json.utf8)) == ["docs","lab"])
+    #expect(Place("/private/tmp/../var/",on:"lab").id == "lab:/private/var")
+}
+@Test func fileDiff() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let a = s.a.child("original.txt"), b = s.b.child("copy.txt")
+    try s.write(a,"one\n"); try s.write(b,"two\n")
+    let diff = try InspectionTools.diff(Entry(place:a,folder:false),Entry(place:b,folder:false))
+    #expect(diff.contains("-one\n+two"))
+}
+@Test func readArchive() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    try s.write(s.a.child("example.txt"))
+    let zip = s.b.child("test archive.zip")
+    try Tool.run("/usr/bin/zip",["-qry",zip.path,"--","example.txt"],at:s.a.url)
+    #expect(try InspectionTools.zip(zip) == ["example.txt"])
+}
+@Test @MainActor func filterAndSort() {
+    let p = Pane(home)
+    p.rows = [Entry(place:Place("/file.txt"),folder:false,size:2),Entry(place:Place("/dir"),folder:true),Entry(place:Place("/z.txt"),folder:false,size:1)]
+    #expect(p.visible.map(\.name) == ["dir","file.txt","z.txt"])
+    p.filter = ".txt"
+    p.sort = .size
+    #expect(p.visible.map(\.name) == ["z.txt","file.txt"])
+    p.ascending = false
+    #expect(p.visible.first?.name == "file.txt")
+}
+
+@Test func updateBackupAndStaleCheck() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let a = s.a.child("message"), b = s.b.child("message")
+    try s.write(a,"new"); try s.write(b,"old")
+    try fm.setAttributes([.modificationDate:Date(timeIntervalSince1970:100000)],ofItemAtPath:b.path)
+    let change = try #require(try Sync.compare(s.a,s.b,hidden:false).first)
+    #expect(Sync.updatePair(change,direction:1) == nil)
+    let pair = try #require(Sync.updatePair(change,direction:2))
+    let copy = try Sync.update(pair.0,pair.1)
+    #expect(try String(contentsOf:copy,encoding:.utf8) == "old")
+    #expect(try String(contentsOf:b.url!,encoding:.utf8) == "new")
+    #expect(throws:Problem.self) { try Sync.update(pair.0,pair.1) }
+}

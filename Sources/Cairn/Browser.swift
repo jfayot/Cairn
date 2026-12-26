@@ -1,0 +1,354 @@
+import SwiftUI
+import AppKit
+
+enum Mode: String, Codable, CaseIterable {
+    case list = "list.bullet", grid = "square.grid.2x2", columns = "rectangle.split.3x1"
+    var title: String {
+        switch self {
+        case .list: tr("view.list")
+        case .grid: tr("view.grid")
+        case .columns: tr("view.columns")
+        }
+    }
+}
+struct Snapshot: Codable {
+    var places: [Place]
+    var index: Int
+    var mode: Mode
+}
+struct Workspace: Identifiable, Codable {
+    var name: String
+    var left: Snapshot
+    var right: Snapshot
+    var id: String { name }
+}
+struct Tab: Identifiable {
+    let id = UUID()
+    var place: Place
+    var past = [Place]()
+    var future = [Place]()
+}
+enum SortKey: CaseIterable {
+    case name, size, date, kind
+    var title: String {
+        switch self {
+        case .name: tr("pane.name")
+        case .size: tr("pane.size")
+        case .date: tr("pane.modified")
+        case .kind: tr("pane.kind")
+        }
+    }
+}
+
+@MainActor @Observable final class Pane {
+    var tabs: [Tab]
+    var index = 0
+    var mode = Mode.list
+    var selection = Set<String>()
+    var rows = [Entry]() { didSet { rebuild() } }
+    var filter = "" { didSet { rebuild() } }
+    var search = ""
+    var message: String?
+    var loading = false
+    var sort = SortKey.name { didSet { rebuild() } }
+    var ascending = true { didSet { rebuild() } }
+    var free: Int64?
+    @ObservationIgnored var task: Task<Void,Never>?
+    @ObservationIgnored var watcher: DispatchSourceFileSystemObject?
+    @ObservationIgnored var delayed: Task<Void,Never>?
+    var current: Place { tabs[index].place }
+    var snapshot: Snapshot { Snapshot(places: tabs.map(\.place), index: index, mode: mode) }
+    private(set) var visible = [Entry]()
+    private func rebuild() {
+        let q = filter
+        let matched = q.isEmpty ? rows : rows.filter { e in
+            e.name.localizedStandardContains(q) || e.tags.contains { $0.localizedStandardContains(q) }
+        }
+        let key = sort, asc = ascending
+        visible = matched.sorted { a,b in
+            if a.folder != b.folder { return a.folder }
+            let x = asc ? a : b, y = asc ? b : a
+            switch key {
+            case .size where x.size != y.size: return x.size < y.size
+            case .date where x.date != y.date: return x.date < y.date
+            case .kind where x.ext != y.ext: return x.ext < y.ext
+            default: return x.name.localizedStandardCompare(y.name) == .orderedAscending
+            }
+        }
+    }
+    var chosen: [Entry] { selection.isEmpty ? [] : visible.filter { selection.contains($0.id) } }
+    init(_ url: URL) { tabs = [Tab(place: Place(url.path))] }
+    func restore(_ s: Snapshot) {
+        guard s.places.indices.contains(s.index) else { return }
+        index = 0
+        tabs = s.places.map { Tab(place: $0) }
+        index = s.index
+        mode = s.mode
+        reset()
+    }
+    func reset() {
+        rows = []; selection = []; filter = ""; search = ""; refresh()
+    }
+    func go(_ p: Place, new: Bool = false) {
+        if new {
+            tabs.append(Tab(place: p)); index = tabs.count - 1
+        } else if p != current {
+            let from = current
+            tabs[index].past.append(from)
+            tabs[index].future.removeAll()
+            tabs[index].place = p
+        }
+        reset()
+    }
+    func back(_ reverse: Bool = false) {
+        let from = current
+        if reverse, let to = tabs[index].future.popLast() {
+            tabs[index].past.append(from); tabs[index].place = to
+        } else if !reverse, let to = tabs[index].past.popLast() {
+            tabs[index].future.append(from); tabs[index].place = to
+        } else { return }
+        reset()
+    }
+    func close(_ i: Int) {
+        guard tabs.indices.contains(i), tabs.count > 1 else { return }
+        if i < index || index == tabs.count - 1 { index -= 1 }
+        tabs.remove(at: i)
+        reset()
+    }
+    func refresh(query: String = "", content: Bool = false) {
+        task?.cancel(); delayed?.cancel(); watcher?.cancel(); watcher = nil
+        let target = current
+        let hidden = UserDefaults.standard.bool(forKey:"hidden")
+        let git = UserDefaults.standard.object(forKey:"git") as? Bool ?? true
+        loading = true; message = nil; search = query; free = nil
+        if !query.isEmpty { filter = ""; selection = [] }
+        task = Task {
+            let job = Task.detached(priority: .userInitiated) { () -> ([Entry],Int64?) in
+                let result = try query.isEmpty ? Storage.list(target, hidden: hidden, git: git) :
+                    Search.find(target, query: query, hidden: hidden, content: content)
+                let resources = try? target.url?.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+                let space = resources?.volumeAvailableCapacity.map { Int64($0) }
+                return (result, space)
+            }
+            do {
+                let (result, space) = try await withTaskCancellationHandler(operation: { try await job.value }, onCancel: { job.cancel() })
+                guard !Task.isCancelled else { return }
+                rows = result; free = space
+                selection.formIntersection(Set(result.map(\.id)))
+                if query.isEmpty, let url = target.url { watch(url) }
+            } catch {
+                guard !Task.isCancelled else { return }
+                rows = []; selection = []; message = error.localizedDescription
+            }
+            loading = false
+        }
+    }
+    func watch(_ url: URL) {
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write,.rename,.delete], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self else { return }
+            self.delayed?.cancel()
+            self.delayed = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { self?.refresh() }
+            }
+        }
+        source.setCancelHandler { Darwin.close(fd) }
+        watcher = source
+        source.resume()
+    }
+}
+
+enum Dialog: String, Identifiable {
+    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, commit, tag, edit
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .folder: tr("dialog.newFolder")
+        case .file: tr("dialog.newFile")
+        case .rename: tr("dialog.rename")
+        case .path: tr("dialog.goTo")
+        case .workspace: tr("dialog.workspace")
+        case .connect: tr("toolbar.connect")
+        case .multi: tr("dialog.multi")
+        case .search: tr("dialog.search")
+        case .compare: tr("dialog.compare")
+        case .quick: tr("dialog.quick")
+        case .archive: tr("dialog.archive")
+        case .diff: tr("dialog.diff")
+        case .commit: tr("dialog.commit")
+        case .tag: tr("dialog.tags")
+        case .edit: tr("dialog.edit")
+        }
+    }
+}
+
+struct Job: Identifiable {
+    let id = UUID()
+    var title: String {
+        let values = ["count":String(items.count), "destination":items.first?.1.parent.title ?? ""]
+        return moving ? tr("job.move",values) : tr("job.copy",values)
+    }
+    let items: [(Place,Place)]
+    let moving: Bool
+}
+@MainActor @Observable final class Browser {
+    let left = Pane(home)
+    let right = Pane(home.appendingPathComponent("Downloads"))
+    var isLeft = true
+    var dual = true
+    var stacked = false
+    var linked = false
+    var inspector = false
+    var inspectorPage = 0
+    var sidebar = true
+    var error: String?
+    var preview: URL?
+    var dialog: Dialog?
+    var input = ""
+    var editing: Entry?
+    var trash = [Place]()
+    var history = [String]()
+    var pending = [Job]()
+    var running: Job?
+    var progress = 0
+    var paused = false
+    var cancel = false
+    var tasks = 0
+    var favorites: [Place] = read("favorites") ?? []
+    var spaces: [Workspace] = read("spaces") ?? []
+    var active: Pane { isLeft ? left : right }
+    var other: Pane { isLeft ? right : left }
+    var selected: [Entry] { active.chosen }
+    var busy: Bool { running != nil || tasks > 0 }
+    static func read<T: Decodable>(_ key: String) -> T? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+    func save<T: Encodable>(_ value: T, _ key: String) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+    func bookmark(_ p: Place) {
+        if favorites.contains(p) { favorites.removeAll { $0 == p } } else { favorites.append(p) }
+        save(favorites,"favorites")
+    }
+    func saveSpace(_ name: String) {
+        spaces.removeAll { $0.name == name }
+        spaces.append(Workspace(name: name, left: left.snapshot, right: right.snapshot))
+        save(spaces,"spaces")
+    }
+    func log(_ msg: String) {
+        history.insert(Date().formatted(.dateTime.hour().minute().second().locale(Localization.shared.locale)) + "  " + msg, at: 0)
+        history = Array(history.prefix(250))
+    }
+    func refresh() { left.refresh(); right.refresh() }
+    func fail(_ message: String) { error = message; log(message) }
+    func show(_ type: Dialog, _ value: String = "") { editing = selected.first; input = value; dialog = type }
+    func work<T>(_ name: String, refreshAfter: Bool = true, _ operation: @escaping () throws -> T, done: @escaping (T) -> Void = { _ in }) {
+        tasks += 1
+        log(name + "…")
+        Task {
+            defer { tasks -= 1 }
+            do {
+                let result = try await Task.detached(priority:.userInitiated) { try operation() }.value
+                log("✓ " + name)
+                done(result)
+            } catch { fail(error.localizedDescription) }
+            if refreshAfter { refresh() }
+        }
+    }
+    func enqueue(_ items: [(Place,Place)], move: Bool = false) {
+        guard !items.isEmpty else { return }
+        pending.append(Job(items: items, moving: move))
+        start()
+    }
+    func start() {
+        guard running == nil, !paused, !pending.isEmpty else { return }
+        let job = pending.removeFirst()
+        running = job; progress = 0; cancel = false
+        Task {
+            for (src,dst) in job.items {
+                if cancel { break }
+                do {
+                    try await Task.detached { try Storage.transfer(src, to: dst, moving: job.moving) }.value
+                    log("✓ \(src.id) → \(dst.id)")
+                } catch {
+                    fail(error.localizedDescription); break
+                }
+                progress += 1
+            }
+            running = nil; refresh(); start()
+        }
+    }
+    func send(_ move: Bool) {
+        let target = other.current
+        enqueue(selected.map { ($0.place,target.child($0.name)) }, move: move)
+    }
+    func openItem(_ e: Entry, in pane: Pane) {
+        isLeft = pane === left
+        if e.ext == "zip" && !e.folder { editing = e; dialog = .archive; return }
+        if e.folder {
+            if linked && dual { other.go(other.current.child(e.name)) }
+            pane.go(e.place)
+        } else {
+            work(tr("log.open",["name":e.name]), refreshAfter:false, { try Storage.localCopy(e.place) }) { url in
+                if !NSWorkspace.shared.open(url) { self.fail(tr("error.noApp")) }
+                if e.place.remote != nil { self.log(tr("log.temporary")) }
+            }
+        }
+    }
+    func previewItem() {
+        guard let e = selected.first, !e.folder || e.place.remote == nil else { return }
+        work(tr("menu.quickLook"), refreshAfter:false, { try Storage.localCopy(e.place) }) { self.preview = $0 }
+    }
+    func parent() {
+        if linked && dual { other.go(other.current.parent) }
+        active.go(active.current.parent)
+    }
+    func clipboard(paths: Bool = false) {
+        let p = NSPasteboard.general
+        p.clearContents()
+        if paths { p.setString(selected.map(\.id).joined(separator:"\n"), forType:.string) }
+        else { p.writeObjects(selected.compactMap { $0.place.url as NSURL? }) }
+    }
+    func paste() {
+        let target = active.current
+        let files = NSPasteboard.general.readObjects(forClasses:[NSURL.self], options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
+        enqueue(files.map { (Place($0.path),target.child($0.lastPathComponent)) })
+    }
+    func remove() {
+        let files = trash
+        trash = []
+        work(tr("log.trash")) {
+            for file in files {
+                guard let url = file.url, file.path != "/", file.path != home.path else { throw Problem(tr("error.trash")) }
+                try fm.trashItem(at: url, resultingItemURL:nil)
+            }
+        }
+    }
+    func archive(extract: Bool, item: Entry? = nil) {
+        let files = item.map { [$0] } ?? selected
+        guard let root = active.current.url, let first = files.first else { return }
+        work(extract ? tr("menu.extract") : tr("menu.compress")) {
+            if extract {
+                guard let url = first.place.url else { return }
+                let dest = url.deletingPathExtension()
+                guard !fm.fileExists(atPath:dest.path) else { throw Problem(tr("error.existsFolder")) }
+                try fm.createDirectory(at: dest, withIntermediateDirectories:false)
+                try Tool.run("/usr/bin/ditto", ["-x","-k",url.path,dest.path])
+            } else {
+                guard files.allSatisfy({ $0.place.parent.path == root.path }) else { throw Problem(tr("error.sameFolder")) }
+                let name = files.count == 1 ? first.name + ".zip" : "Archive.zip"
+                let temp = try Storage.temporary(name)
+                try Tool.run("/usr/bin/zip", ["-qry",temp.path,"--"] + files.map(\.name), at: root)
+                try fm.moveItem(at: temp, to: root.appendingPathComponent(name))
+            }
+        }
+    }
+    func git(_ args: [String]) {
+        guard let u = active.current.url else { return }
+        work("Git " + (args.first ?? "")) { _ = try Tool.run("/usr/bin/git",args,at:u) }
+    }
+}

@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/modules"
+export SWIFTPM_MODULECACHE_OVERRIDE="$CLANG_MODULE_CACHE_PATH"
+mkdir -p "$CLANG_MODULE_CACHE_PATH" .build/cache
+sdk=$(xcrun --show-sdk-path)
+if [[ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ]]; then sdk=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; fi
+exec /usr/bin/swift "$1" --sdk "$sdk" --disable-sandbox --cache-path "$PWD/.build/cache" "${@:2}"

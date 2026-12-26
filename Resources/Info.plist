@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Cairn</string>
+<key>CFBundleName</key><string>Cairn</string>
+<key>CFBundleDisplayName</key><string>Cairn</string>
+<key>CFBundleIdentifier</key><string>local.cairn.browser</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleIconFile</key><string>Cairn</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>Cairn asks macOS to mount the volume you selected.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Cairn connects to the server you selected on your local network.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Cairn displays and manages files in your Documents folder.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Cairn displays and manages files in your Downloads folder.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Cairn displays and manages files on your desktop.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Cairn browses connected external drives.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Cairn browses mounted network volumes.</string>
+</dict></plist>

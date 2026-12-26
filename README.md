@@ -1,0 +1,114 @@
+# Cairn 0.1.0
+
+Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and AppKit. The prebuilt app targets Apple Silicon. It is signed locally and has no Apple notarization.
+
+## Features
+
+- **[Browse files](#browsing-files)** in one pane or two, side by side or stacked. Choose List, Grid or Columns for each pane and link navigation across panes.
+- **Save your workspace** with tabs and view settings for both panes. Use Quick Open to jump to favorites, open tabs or items in the current folder.
+- **Organize files** with Finder tags. Show hidden items and sort by name, size, modification date or kind.
+- **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
+- **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local files between panes and confirm before moving items to the Trash.
+- **Rename files in batches** with find and replace, optional prefixes, automatic numbering and a preview of the new names.
+- **Track transfers** in the inspector. Pause the queue between batches, stop after the current item or review the session log.
+- **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
+- **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
+- **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
+- **[Connect to remote storage](#connections)** through mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
+- **Use Git and Terminal** from the active local folder. View Git status, stage files, commit, pull with fast-forward only and push.
+- **Customize the interface** with English or French menus and tooltips, and choose light, dark or system appearance.
+
+## Getting started
+
+Download `Cairn-0.1.0.zip` from the [latest release](https://github.com/jfayot/Cairn/releases) and unzip it. The app is ad-hoc signed without notarization, so on first launch macOS may block it: right-click the app, choose **Open**, and confirm. Alternatively run `xattr -d com.apple.quarantine /path/to/Cairn.app` in Terminal. On first launch, macOS may ask for access to Downloads. Grant access to folders as needed. Cairn can start without Full Disk Access.
+
+To build from source instead, clone the repository and follow [Development](#development).
+
+Cairn starts in English. To switch to French, open **Cairn → Settings…** (⌘,) and select **Français** under **Language**. Cairn updates its interface immediately and remembers your choice. Restart Cairn to update the standard macOS menus. To switch back, press ⌘, and choose **Langue → English**. Permission prompts, file type descriptions and external tool messages may follow the language of macOS or the tool.
+
+To contribute another language, see [Adding a translation](CONTRIBUTING.md#adding-a-translation).
+
+If you received a prepared distribution, `Installer-Cairn.command` copies the source, tests and app to a folder of your choice without build caches. Pass a destination path as an argument, or pick the folder in the dialog that opens when no argument is given. It stops if the destination already exists. It runs no Git commands. Pass `--no-open` to skip launching the app after installation.
+
+## Browsing files
+
+The tinted tab bar marks the active pane. Click a sidebar location to open it in that pane. Click an item to select it, hold ⌘ while clicking to change a multiple selection, or double-click a folder to enter it. Use the arrows and path bar to navigate. Choose List, Grid or Columns in the toolbar. Columns shows sibling folders beside the current list. Use **Layout** to show one pane, stack the panes or link their navigation.
+
+Right-click a selection for available actions. The filter at the bottom matches names and tags in the current folder. The sort menu sits to the left of the item count. Click the star to add or remove a favorite. Workspaces save each pane’s paths, active tab and view mode in local preferences. The log lasts for the current session.
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘, | Settings and interface language |
+| ⌘T / ⌘W | New tab / close tab |
+| ⌘↑ / ⌘↓ | Enclosing folder / open |
+| Tab in a list or ⌃P | Switch panes |
+| ⌘⇧G / ⌘P | Go to Folder / Quick Open |
+| ⌘K | Connect |
+| ⌘N / ⌘⇧N | New file / new folder |
+| ⌘⇧C / ⌘⇧M | Copy / move the selection to the other pane |
+| ⌘⌥C / ⌘⌥V | Copy / paste local files |
+| ⌘⇧R | Rename, with a preview for multiple items |
+| ⌘⇧S | Compare folder trees |
+| ⌘⇧. | Toggle hidden files |
+| ⌘F / ⌘R | Search subfolders / refresh |
+| Space in a list / ⌘I | Quick Look / inspector |
+| ⌘⇧T | Open Terminal in the local folder |
+| ⌘D | Add or remove a favorite |
+| ⌘⌫ | Move to Trash after confirmation |
+
+## Comparing and syncing folders
+
+Recursive comparison checks names, sizes and modification times with one-second precision. Files with matching metadata can still have different contents. To compare text, select one file in each pane and choose **Operations → Compare Files…**.
+
+By default, sync adds only missing items. Check the direction before confirming. A missing folder is copied in full, including hidden files. Select each newer local file you want to use to replace an older version. Cairn keeps the older version in the destination folder under a hidden name beginning with `.cairn-backup-`. Check **Inspector → Log** for the path and show hidden files to find it.
+
+Sync never deletes items to mirror another folder. An error may leave a batch partially complete. Stop takes effect between items and Pause between batches.
+
+## Connections
+
+Mounted drives are available immediately. For a NAS, press ⌘K and try `smb://server/share`. Cairn uses macOS to mount SMB, AFP and WebDAV volumes when the protocol is available on your Mac. macOS requests credentials. Volumes mounted in Finder are also available in Cairn.
+
+Optional remote profiles require a recent version of rclone in `/opt/homebrew/bin` or `/usr/local/bin`.
+
+```sh
+brew install rclone
+rclone config
+```
+
+Set up an SFTP, FTP(S), WebDAV, Google Drive, OneDrive or Dropbox profile. Press ⌘K and choose it. For an SFTP profile named `lab`, try `lab:/home/user`. Verify the host in `~/.ssh/known_hosts`. The profile must work without interactive prompts. S3 and NFS profiles are excluded. Cairn does not store server passwords.
+
+Opening a remote file in an external app creates a temporary copy. To save text changes back to the server, choose **Edit Text…** from the context menu. Copies may remain until macOS cleans up temporary files. Moving files across file systems and sending files to the Trash through rclone are disabled. Remote services have yet to be tested against live servers.
+
+## Development
+
+Open `Package.swift` in Xcode or use the included scripts. The project has no third-party Swift dependencies. The scripts prefer Command Line Tools SDK 26.5 when installed because SDK 27.3 on the development machine lacks the required SwiftUIMacros module.
+
+```sh
+./swift-local test
+./build.command
+open dist/Cairn.app
+```
+
+Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The selection test briefly activates an invisible window and simulates clicks in both panes using temporary folders.
+
+```sh
+CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
+CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
+```
+
+- `Storage.swift` handles paths, local files and system tools.
+- `Browser.swift` manages panes, tabs and the transfer queue.
+- `Sync.swift` implements search and synchronization.
+- `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift` and `Inspection.swift` define the interface.
+- `Localization.swift` loads the language catalogs in `Sources/Cairn/Localization`.
+- `Tests/CairnTests` covers file operations, navigation, translations and optional interface tests.
+
+## Current limitations
+
+ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Transfer progress counts items, without live throughput or byte-level resume. Git uses the local system executable. Stage, commit, pull and push run only when requested. A commit includes the repository’s entire staging area.
+
+Custom themes, iCloud sync for favorites, user scripts, app removal, customizable shortcuts, default file browser integration and automatic upload of remote edits made in external editors are not yet available.
+
+## License
+
+Cairn is released under the [MIT License](LICENSE).
