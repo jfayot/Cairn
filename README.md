@@ -2,7 +2,7 @@
 
 Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and AppKit. The prebuilt app targets Apple Silicon. It is signed locally and has no Apple notarization.
 
-![Cairn showing two panes side by side](screenshot.png)
+![Cairn showing two file lists with Name, Size, Modified and Kind columns](screenshot.png)
 
 ## Features
 

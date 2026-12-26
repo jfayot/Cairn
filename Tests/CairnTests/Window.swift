@@ -7,6 +7,10 @@ import SwiftUI
     let output = try #require(ProcessInfo.processInfo.environment["CAIRN_SNAPSHOT"])
     _ = NSApplication.shared
     let model = Browser()
+    let sidebar = model.sidebar
+    defer { model.sidebar = sidebar }
+    // Keep saved favorites and mounted volume names out of public screenshots.
+    model.sidebar = false
     let root = URL(fileURLWithPath:#filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     model.left.go(Place(root.path))
     model.right.go(Place(root.appendingPathComponent("Sources/Cairn").path))
@@ -17,9 +21,10 @@ import SwiftUI
     defer { localization.language = original }
     localization.language = "en"
     let view = NSHostingView(rootView: MainView().environment(model))
-    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1160,height:670),styleMask:[.titled,.resizable,.closable],backing:.buffered,defer:false)
+    let bounds = NSRect(x:0,y:0,width:1500,height:670)
+    let window = NSWindow(contentRect:bounds,styleMask:[.titled,.resizable,.closable],backing:.buffered,defer:false)
     window.contentView = view
-    view.frame = NSRect(x:0,y:0,width:1160,height:670)
+    view.frame = bounds
     view.layoutSubtreeIfNeeded()
     try await Task.sleep(for:.milliseconds(500))
     let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in:view.bounds))
@@ -27,13 +32,15 @@ import SwiftUI
     let bytes = try #require(bitmap.representation(using:.png,properties:[:]))
     try bytes.write(to:URL(fileURLWithPath:output))
     #expect(!model.right.visible.isEmpty)
-    let list = try #require(tables(in:view).first(where: { $0.numberOfColumns == 3 }))
+    let list = try #require(tables(in:view).first(where: { $0.numberOfColumns > 1 }))
     #expect(list.tableColumns.first?.title == "Name")
+    #expect(list.tableColumns.contains { $0.title == "Kind" })
     let item = try #require(model.right.visible.first)
     model.right.selection = [item.id]
     localization.language = "fr"
     try await Task.sleep(for:.milliseconds(250))
     #expect(list.tableColumns.first?.title == "Nom")
+    #expect(list.tableColumns.contains { $0.title == "Type" })
     #expect(model.right.selection == [item.id])
     localization.language = "en"
     try await Task.sleep(for:.milliseconds(250))
