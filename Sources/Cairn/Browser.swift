@@ -359,16 +359,21 @@ struct Job: Identifiable {
     func refresh() { left.refresh(); right.refresh() }
     func fail(_ message: String) { error = message; log(message) }
     func show(_ type: Dialog, _ value: String = "") { editing = selected.first; input = value; dialog = type }
-    func work<T>(_ name: String, refreshAfter: Bool = true, _ operation: @escaping () throws -> T, done: @escaping (T) -> Void = { _ in }) {
+    func work<T>(_ name: String, refreshAfter: Bool = true, onFailure: ((String) -> Void)? = nil,
+                 _ operation: @escaping @Sendable () async throws -> T, done: @escaping (T) -> Void = { _ in }) {
         tasks += 1
         log(name + "…")
         Task {
             defer { tasks -= 1 }
             do {
-                let result = try await Task.detached(priority:.userInitiated) { try operation() }.value
+                let result = try await Task.detached(priority:.userInitiated) { try await operation() }.value
                 log("✓ " + name)
                 done(result)
-            } catch { fail(error.localizedDescription) }
+            } catch {
+                let message = error.localizedDescription
+                if let onFailure { log(message); onFailure(message) }
+                else { fail(message) }
+            }
             if refreshAfter { refresh() }
         }
     }

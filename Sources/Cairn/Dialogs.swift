@@ -11,6 +11,7 @@ struct DialogView: View {
     @State private var warning = ""
     @State private var original: Data?
     @State private var text = ""
+    @State private var saving = false
     @FocusState private var focus: Bool
     var body: some View {
         @Bindable var app = app
@@ -35,16 +36,18 @@ struct DialogView: View {
                 }
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange).textSelection(.enabled).lineLimit(5) }
                 HStack {
+                    if saving { ProgressView().controlSize(.small) }
                     Spacer()
                     Button(tr("action.cancel")) { app.dialog = nil }.keyboardShortcut(.cancelAction)
                     Button(type == .edit ? tr("action.save") : tr("action.confirm")) {
                         do { try submit() } catch { warning = error.localizedDescription }
                     }.keyboardShortcut(.defaultAction)
                         .disabled(type == .edit ? original == nil : (app.input.isEmpty && type != .tag && type != .multi))
-                }
+                }.disabled(saving)
             }
         }.padding(22).frame(width:[.compare,.edit,.archive,.diff].contains(type) ? 720 : 490)
             .onAppear { focus = true }
+            .interactiveDismissDisabled(saving)
     }
     var hint: String {
         switch type {
@@ -90,7 +93,7 @@ struct DialogView: View {
             if let path = app.editing?.id {
                 Text(path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
             }
-            TextEditor(text:$text).font(.body.monospaced()).frame(height:390).disabled(original == nil)
+            TextEditor(text:$text).font(.body.monospaced()).frame(height:390).disabled(original == nil || saving)
         }.task {
             guard let file = app.editing, !file.folder, file.size <= 4_194_304, !file.link else {
                 warning = tr("error.editSize"); return
@@ -154,14 +157,18 @@ struct DialogView: View {
                 }
             }
         case .edit:
+            guard !saving else { return }
             guard let file = app.editing, let original else { throw Problem(tr("error.selection")) }
             let bytes = Data(text.utf8)
-            app.work(tr("log.save",["name":file.name])) {
-                let local = try Storage.localCopy(file.place)
-                guard try Data(contentsOf:local) == original else { throw Problem(tr("error.editChanged")) }
-                try bytes.write(to:local,options:.atomic)
-                if file.place.remote != nil { _ = try Tool.cloud("copyto",[local.path,file.id]) }
-            }
+            saving = true
+            warning = ""
+            app.work(tr("log.save",["name":file.name]), onFailure: { message in
+                saving = false
+                warning = message
+            }, {
+                try Storage.saveText(bytes,to:file.place,original:original)
+            }) { app.dialog = nil }
+            return
         case .compare,.diff,.archive,.quick: break
         }
         app.dialog = nil

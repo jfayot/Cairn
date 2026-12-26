@@ -241,6 +241,12 @@ enum Storage {
         try transfer(item, to: Place(target.path))
         return target
     }
+    static func saveText(_ bytes: Data, to item: Place, original: Data) throws {
+        let local = try localCopy(item)
+        guard try Data(contentsOf:local) == original else { throw Problem(tr("error.editChanged")) }
+        try bytes.write(to:local,options:.atomic)
+        if item.remote != nil { _ = try Tool.cloud("copyto",[local.path,item.id]) }
+    }
     static func renamePlan(_ entries: [Entry], find: String, replacement: String, prefix: String) throws -> [(Place,Place)] {
         var seen = Set<Place>()
         return try entries.enumerated().compactMap { idx, e in

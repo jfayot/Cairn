@@ -38,6 +38,8 @@ The tinted tab bar marks the active pane. Click a sidebar location to open it in
 
 Right-click a selection for available actions. The filter at the bottom matches names and tags in the current folder. The sort menu sits to the left of the item count. Click the star to add or remove a favorite. Workspaces save each pane’s paths, active tab and view mode in local preferences. The log lasts for the current session.
 
+Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a save fails, the editor stays open with your draft. Copy your changes before closing the editor to resolve a conflict.
+
 | Shortcut | Action |
 | --- | --- |
 | ⌘, | Settings and interface language |

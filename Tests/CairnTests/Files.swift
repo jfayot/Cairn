@@ -193,3 +193,15 @@ struct Sandbox {
     let staged = try Tool.run("/usr/bin/git",["ls-files","-z"],at:s.a.url)
     #expect(staged == Data("a*.txt\0".utf8))
 }
+
+@Test func saveTextChecksOriginal() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("notes.txt")
+    try s.write(file,"external change")
+    let draft = Data("draft".utf8)
+    let current = Data("external change".utf8)
+    #expect(throws:Problem.self) { try Storage.saveText(draft,to:file,original:Data("old".utf8)) }
+    #expect(try Data(contentsOf:file.url!) == current)
+    try Storage.saveText(draft,to:file,original:current)
+    #expect(try Data(contentsOf:file.url!) == draft)
+}
