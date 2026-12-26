@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      # swift-local falls back to `xcrun --show-sdk-path` when
+      # MacOSX26.5.sdk isn't present, so no SDK setup is needed on runners.
+      - name: Test
+        run: ./swift-local test

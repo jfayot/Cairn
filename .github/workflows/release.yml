@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: ./swift-local build -c release -debug-info-format none
+
+      # Same assembly as build.command, minus signing/verification being
+      # redundant here: codesign runs below before packaging.
+      - name: Assemble app bundle
+        run: |
+          app="$PWD/dist/Cairn.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp .build/release/Cairn "$app/Contents/MacOS/Cairn"
+          cp Resources/Info.plist "$app/Contents/"
+          for localization in Sources/Cairn/Localization/*.lproj; do
+              /usr/bin/ditto "$localization" "$app/Contents/Resources/${localization:t}"
+          done
+          /usr/bin/swift -module-cache-path "$PWD/.build/modules" \
+              Resources/Icon.swift \
+              "$PWD/Resources/Cairn.png" \
+              "$PWD/.build/Cairn.iconset" \
+              "$app/Contents/Resources/Cairn.icns"
+          /usr/bin/codesign --force -s - "$app"
+          /usr/bin/codesign --verify --strict "$app"
+
+      - name: Zip
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          (cd dist && zip -qry "../Cairn-${version}.zip" Cairn.app)
+          echo "ASSET=Cairn-${version}.zip" >> "$GITHUB_ENV"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "$ASSET" --title "Cairn ${{ github.ref_name }}" --generate-notes
