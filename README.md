@@ -7,7 +7,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 ## Features
 
 - **[Browse files](#browsing-files)** in one pane or two, side by side or stacked. Choose List, Grid or Columns for each pane and link navigation across panes.
-- **Save your workspace** with tabs and view settings for both panes. Use Quick Open to jump to favorites, open tabs or items in the current folder.
+- **Save your workspace** with tabs and view settings for both panes. Enable session restore to reopen each pane’s active tab and browsing history at launch.
 - **Organize files** with Finder tags. Show hidden items and sort by name, size, modification date or kind.
 - **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
 - **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local files between panes and confirm before moving items to the Trash.

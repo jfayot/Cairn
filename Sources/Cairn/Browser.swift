@@ -23,7 +23,11 @@ struct Workspace: Identifiable, Codable {
     var id: String { name }
 }
 struct SessionTab: Codable { var place: Place; var past: [Place]; var future: [Place] }
-struct SessionPane: Codable { var tabs: [SessionTab]; var mode: Mode }
+struct SessionPane: Codable {
+    var tabs: [SessionTab]
+    var mode: Mode
+    var index: Int?  // Older sessions only stored the tab list.
+}
 struct Session: Codable { var left: SessionPane; var right: SessionPane }
 
 enum Density: Int, CaseIterable {
@@ -111,6 +115,9 @@ enum PresetFavorites {
     @ObservationIgnored var delayed: Task<Void,Never>?
     var current: Place { tabs[index].place }
     var snapshot: Snapshot { Snapshot(places: tabs.map(\.place), index: index, mode: mode) }
+    var session: SessionPane {
+        SessionPane(tabs:tabs.map { SessionTab(place:$0.place,past:$0.past,future:$0.future) },mode:mode,index:index)
+    }
     private(set) var visible = [Entry]()
     private func rebuild() {
         let q = filter
@@ -127,6 +134,13 @@ enum PresetFavorites {
         if let view = defaults.string(forKey:"defaultView"), let mode = Mode(rawValue:view) { self.mode = mode }
         if let index = defaults.object(forKey:"defaultSort") as? Int, SortKey.allCases.indices.contains(index) { sort = SortKey.allCases[index] }
         ascending = defaults.object(forKey:"defaultAscending") as? Bool ?? true
+    }
+    func restoreSession(_ s: SessionPane) {
+        guard !s.tabs.isEmpty else { return }
+        index = 0
+        tabs = s.tabs.map { Tab(place:$0.place,past:$0.past,future:$0.future) }
+        if let i = s.index, tabs.indices.contains(i) { index = i }
+        mode = s.mode
     }
     func restore(_ s: Snapshot) {
         guard s.places.indices.contains(s.index) else { return }
@@ -296,10 +310,8 @@ struct Job: Identifiable {
         inspector = d.object(forKey:"layoutInspector") as? Bool ?? false
         sidebar = d.object(forKey:"layoutSidebar") as? Bool ?? true
         if d.bool(forKey:"restoreSession"), let s: Session = Browser.read("session") {
-            left.tabs = s.left.tabs.map { Tab(place:$0.place,past:$0.past,future:$0.future) }
-            left.mode = s.left.mode
-            right.tabs = s.right.tabs.map { Tab(place:$0.place,past:$0.past,future:$0.future) }
-            right.mode = s.right.mode
+            left.restoreSession(s.left)
+            right.restoreSession(s.right)
         } else {
             func startup(_ key: String, fallback: String) -> Place {
                 let path = d.string(forKey:key) ?? ""
@@ -314,10 +326,7 @@ struct Job: Identifiable {
     }
     func saveSession() {
         guard UserDefaults.standard.bool(forKey:"restoreSession") else { return }
-        func snap(_ pane: Pane) -> SessionPane {
-            SessionPane(tabs: pane.tabs.map { SessionTab(place:$0.place,past:$0.past,future:$0.future) },mode:pane.mode)
-        }
-        save(Session(left:snap(left),right:snap(right)),"session")
+        save(Session(left:left.session,right:right.session),"session")
     }
     static func read<T: Decodable>(_ key: String) -> T? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }

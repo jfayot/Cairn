@@ -46,3 +46,27 @@ import Testing
     #expect(defaults.data(forKey:"favorites") == nil)
     #expect(defaults.persistentDomain(forName:source)?["favorites"] as? Data == favorites)
 }
+
+@Test @MainActor func sessionRestoresActiveTab() throws {
+    let pane = Pane(home)
+    pane.tabs = [Tab(place:Place("/one")),Tab(place:Place("/two"),past:[Place("/")])]
+    pane.index = 1
+    pane.mode = .columns
+    let restored = Pane(home)
+    let encoded = try JSONEncoder().encode(pane.session)
+    restored.restoreSession(try JSONDecoder().decode(SessionPane.self,from:encoded))
+    #expect(restored.current == Place("/two"))
+    #expect(restored.tabs[restored.index].past == [Place("/")])
+    #expect(restored.mode == .columns)
+
+    var legacy = pane.session
+    legacy.index = nil
+    restored.restoreSession(try JSONDecoder().decode(SessionPane.self,from:JSONEncoder().encode(legacy)))
+    #expect(restored.current == Place("/one"))
+    legacy.index = 99
+    restored.restoreSession(legacy)
+    #expect(restored.index == 0)
+    legacy.tabs = []
+    restored.restoreSession(legacy)
+    #expect(restored.current == Place("/one"))
+}
