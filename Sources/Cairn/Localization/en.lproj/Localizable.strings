@@ -279,6 +279,7 @@
 "help.appearance" = "Match macOS or use light or dark mode";
 "help.hidden" = "Include hidden files and folders in both panes";
 "help.gitBadges" = "Show Git status next to file names";
+"help.presetFavorite" = "Show or hide this folder in the sidebar favorites";
 "help.find" = "Find this text in each selected name";
 "help.replace" = "Leave empty to remove the matching text";
 "help.prefix" = "Use {n} to number files starting at 001";

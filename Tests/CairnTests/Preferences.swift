@@ -2,6 +2,14 @@ import Foundation
 import Testing
 @testable import Cairn
 
+@Test func presetFavoritesAreUnique() throws {
+    let presets = PresetFavorites.all
+    #expect(!presets.isEmpty)
+    #expect(Set(presets.map(\.id)).count == presets.count)
+    #expect(presets.first?.place.path == home.path)
+    #expect(!presets.contains { $0.title.isEmpty })
+}
+
 @Test @MainActor func importPreferencesOnce() throws {
     let source = UUID().uuidString
     let destination = UUID().uuidString

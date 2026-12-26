@@ -279,6 +279,7 @@
 "help.appearance" = "Suivre l’apparence de macOS ou choisir le mode clair ou sombre";
 "help.hidden" = "Inclure les fichiers et dossiers cachés dans les deux panneaux";
 "help.gitBadges" = "Afficher le statut Git à côté du nom des fichiers";
+"help.presetFavorite" = "Afficher ou masquer ce dossier dans les favoris de la barre latérale";
 "help.find" = "Rechercher ce texte dans chaque nom sélectionné";
 "help.replace" = "Laisser vide pour supprimer le texte recherché";
 "help.prefix" = "Utiliser {n} pour numéroter les fichiers à partir de 001";

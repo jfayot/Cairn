@@ -4,16 +4,15 @@ import Quartz
 struct Sidebar: View {
     @Environment(Browser.self) var app
     @State private var volumes = [URL]()
-    var common: [(String,String,String)] { [(tr("sidebar.desktop"),"desktopcomputer","Desktop"),(tr("sidebar.documents"),"doc","Documents"),(tr("sidebar.downloads"),"arrow.down.circle","Downloads"),(tr("sidebar.pictures"),"photo","Pictures"),(tr("sidebar.music"),"music.note","Music"),(tr("sidebar.movies"),"film","Movies")] }
     func places() {
         volumes = fm.mountedVolumeURLs(includingResourceValuesForKeys:nil,options:[.skipHiddenVolumes]) ?? []
     }
     var body: some View {
         List {
             Section(tr("sidebar.favorites")) {
-                row(home.lastPathComponent,"house",Place(home.path))
-                ForEach(common,id:\.2) { title,icon,path in row(title,icon,Place(home.appendingPathComponent(path).path)) }
-                row(tr("sidebar.applications"),"square.grid.2x2",Place("/Applications"))
+                ForEach(PresetFavorites.all.filter { !app.hiddenFavorites.contains($0.id) }) { preset in
+                    row(preset.title,preset.icon,preset.place)
+                }
                 ForEach(app.favorites) { item in
                     row(item.title,item.remote == nil ? "folder":"network",item)
                         .contextMenu { Button(tr("sidebar.unfavorite")) { app.bookmark(item) } }

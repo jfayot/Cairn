@@ -18,7 +18,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
 - **[Connect to remote storage](#connections)** through mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
 - **Use Git and Terminal** from the active local folder. View Git status, stage files, commit, pull with fast-forward only and push.
-- **Customize the interface** with English or French menus and tooltips, and choose light, dark or system appearance.
+- **Customize the interface** with English or French menus and tooltips, choose light, dark or system appearance, and manage sidebar favorites — hide the preset folders you don’t use or remove saved ones — in Settings.
 
 ## Getting started
 

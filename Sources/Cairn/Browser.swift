@@ -40,6 +40,25 @@ enum SortKey: CaseIterable {
     }
 }
 
+struct PresetFavorite: Identifiable {
+    let place: Place
+    let icon: String
+    var title: String
+    var id: String { place.id }
+}
+enum PresetFavorites {
+    static var all: [PresetFavorite] { [
+        PresetFavorite(place: Place(home.path), icon:"house", title: home.lastPathComponent),
+        PresetFavorite(place: Place(home.appendingPathComponent("Desktop").path), icon:"desktopcomputer", title: tr("sidebar.desktop")),
+        PresetFavorite(place: Place(home.appendingPathComponent("Documents").path), icon:"doc", title: tr("sidebar.documents")),
+        PresetFavorite(place: Place(home.appendingPathComponent("Downloads").path), icon:"arrow.down.circle", title: tr("sidebar.downloads")),
+        PresetFavorite(place: Place(home.appendingPathComponent("Pictures").path), icon:"photo", title: tr("sidebar.pictures")),
+        PresetFavorite(place: Place(home.appendingPathComponent("Music").path), icon:"music.note", title: tr("sidebar.music")),
+        PresetFavorite(place: Place(home.appendingPathComponent("Movies").path), icon:"film", title: tr("sidebar.movies")),
+        PresetFavorite(place: Place("/Applications"), icon:"square.grid.2x2", title: tr("sidebar.applications")),
+    ] }
+}
+
 @MainActor @Observable final class Pane {
     var tabs: [Tab]
     var index = 0
@@ -218,6 +237,7 @@ struct Job: Identifiable {
     var cancel = false
     var tasks = 0
     var favorites: [Place] = read("favorites") ?? []
+    var hiddenFavorites: [String] = read("hiddenFavorites") ?? []
     var spaces: [Workspace] = read("spaces") ?? []
     var active: Pane { isLeft ? left : right }
     var other: Pane { isLeft ? right : left }
@@ -233,6 +253,14 @@ struct Job: Identifiable {
     func bookmark(_ p: Place) {
         if favorites.contains(p) { favorites.removeAll { $0 == p } } else { favorites.append(p) }
         save(favorites,"favorites")
+    }
+    func removeFavorite(_ p: Place) {
+        favorites.removeAll { $0 == p }
+        save(favorites,"favorites")
+    }
+    func toggleHidden(_ p: Place) {
+        if let at = hiddenFavorites.firstIndex(of: p.id) { hiddenFavorites.remove(at: at) } else { hiddenFavorites.append(p.id) }
+        save(hiddenFavorites,"hiddenFavorites")
     }
     func saveSpace(_ name: String) {
         spaces.removeAll { $0.name == name }

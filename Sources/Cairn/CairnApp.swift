@@ -42,11 +42,12 @@ struct CairnApp: App {
         .defaultSize(width:1220,height:740)
         .windowToolbarStyle(.unified(showsTitle:false))
         .commands { Shortcuts(app:app) }
-        Settings { Preferences().environment(\.locale,Localization.shared.locale) }
+        Settings { Preferences().environment(\.locale,Localization.shared.locale).environment(app) }
     }
 }
 
 struct Preferences: View {
+    @Environment(Browser.self) var app
     @AppStorage("theme") var theme = 0
     @AppStorage("git") var git = true
     @AppStorage("hidden") var hidden = false
@@ -66,6 +67,25 @@ struct Preferences: View {
             }.pickerStyle(.segmented).help(tr("help.appearance"))
             Toggle(tr("settings.hidden"),isOn:$hidden).help(tr("help.hidden"))
             Toggle(tr("settings.git"),isOn:$git).help(tr("help.gitBadges"))
+            Section(tr("sidebar.favorites")) {
+                ForEach(PresetFavorites.all) { preset in
+                    Toggle(preset.title,isOn:Binding(get:{!app.hiddenFavorites.contains(preset.id)},set:{_ in app.toggleHidden(preset.place)}))
+                        .help(tr("help.presetFavorite"))
+                }
+                if !app.favorites.isEmpty {
+                    ScrollView {
+                        ForEach(app.favorites) { favorite in
+                            HStack {
+                                Text(favorite.title).lineLimit(1).help(favorite.id)
+                                Spacer()
+                                Button { app.removeFavorite(favorite) } label: { Image(systemName:"minus.circle") }
+                                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                                    .accessibilityLabel(tr("sidebar.unfavorite")).help(tr("sidebar.unfavorite"))
+                            }
+                        }
+                    }.frame(maxHeight:120)
+                }
+            }
         }.padding(24).frame(width:400)
     }
 }
