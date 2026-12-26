@@ -277,7 +277,11 @@ struct MainView: View {
                 .disabled(pane.current.remote != nil).help(tr("help.terminal"))
             Menu {
                 Button(tr("git.refresh")) { pane.refresh() }
-                Button(tr("git.stage")) { app.git(["add","--"] + app.selected.map(\.id)) }.disabled(pane.selection.isEmpty)
+                Button(tr("git.stage")) {
+                    guard let folder = pane.current.url else { return }
+                    let paths = app.selected.map(\.id)
+                    app.work("Git add") { try Tool.stage(paths,at:folder) }
+                }.disabled(pane.selection.isEmpty)
                 Button(tr("git.commit")) { app.show(.commit) }
                 Button(tr("git.pull")) { app.git(["pull","--ff-only"]) }
                 Button(tr("git.push")) { app.git(["push"]) }

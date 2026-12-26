@@ -138,3 +138,48 @@ struct Sandbox {
     #expect(try String(contentsOf:b.url!,encoding:.utf8) == "new")
     #expect(throws:Problem.self) { try Sync.update(pair.0,pair.1) }
 }
+
+@Test func gitBadgesInNestedFolders() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let root = s.a, sources = root.child("Sources"), folder = sources.child("Cairn")
+    try Storage.mkdir(sources)
+    try Storage.mkdir(folder)
+    let tracked = folder.child("résumé with spaces.swift")
+    try s.write(tracked)
+    try s.write(folder.child("clean.swift"))
+    try s.write(root.child("outside.swift"))
+    try Tool.run("/usr/bin/git",["init","-q"],at:root.url)
+    try Tool.run("/usr/bin/git",["add","."],at:root.url)
+    try Tool.run("/usr/bin/git",["-c","user.name=Cairn","-c","user.email=cairn@example.invalid",
+        "-c","core.hooksPath=/dev/null","commit","-qm","Initial files","--no-gpg-sign"],at:root.url)
+    try Data("edited".utf8).write(to:tracked.url!)
+    try s.write(folder.child("new.swift"))
+    try s.write(folder.child("another.swift"))
+    try Data("outside".utf8).write(to:root.child("outside.swift").url!)
+
+    #expect(Tool.gitStatus(root.url!) == ["Sources":"M ??","outside.swift":"M"])
+    #expect(Tool.gitStatus(sources.url!) == ["Cairn":"M ??"])
+    let entries = try Storage.list(folder,hidden:false,git:true)
+    #expect(entries.first { $0.name == tracked.title }?.git == "M")
+    #expect(entries.first { $0.name == "new.swift" }?.git == "??")
+    #expect(entries.first { $0.name == "clean.swift" }?.git == "")
+    #expect(try Storage.list(folder,hidden:false).allSatisfy { $0.git.isEmpty })
+
+    let untracked = folder.child("new folder")
+    try Storage.mkdir(untracked)
+    try s.write(untracked.child("new\nfile.swift"))
+    try s.write(untracked.child(".gitignore"),"ignored.swift\n")
+    try s.write(untracked.child("ignored.swift"))
+    #expect(Tool.gitStatus(untracked.url!) == ["new\nfile.swift":"??",".gitignore":"??"])
+}
+
+@Test func stageLiteralSelection() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("a*.txt")
+    try s.write(file)
+    try s.write(s.a.child("another.txt"))
+    try Tool.run("/usr/bin/git",["init","-q"],at:s.a.url)
+    try Tool.stage([file.path],at:s.a.url!)
+    let staged = try Tool.run("/usr/bin/git",["ls-files","-z"],at:s.a.url)
+    #expect(staged == Data("a*.txt\0".utf8))
+}

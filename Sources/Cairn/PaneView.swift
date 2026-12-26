@@ -148,6 +148,11 @@ struct PaneView: View {
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
         }
     }
+    private func gitBadge(_ status: String) -> some View {
+        Text(status).font(.system(size:10,weight:.bold,design:.monospaced))
+            .foregroundStyle(status == "??" ? Color.green : .orange)
+            .help(status == "??" ? tr("help.untracked") : tr("help.gitStatus",["status":status]))
+    }
     private func table(_ items: [Entry]) -> some View {
         Table(of:Entry.self,selection:$pane.selection,sortOrder:$pane.sortOrder) {
             TableColumn(tr("pane.name"),sortUsing:EntrySort(.name)) { e in
@@ -156,11 +161,7 @@ struct PaneView: View {
                     Text(e.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength:0)
                     if !e.tags.isEmpty { Image(systemName:"tag.fill").font(.caption2).foregroundStyle(.orange).help(e.tags.joined(separator:", ")) }
-                    if !e.git.isEmpty {
-                        Text(e.git).font(.system(size:10,weight:.bold,design:.monospaced))
-                            .foregroundStyle(e.git == "??" ? Color.green : .orange)
-                            .help(e.git == "??" ? tr("help.untracked") : tr("help.gitStatus",["status":e.git]))
-                    }
+                    if !e.git.isEmpty { gitBadge(e.git).lineLimit(1).layoutPriority(1) }
                 }.help(e.id)
             }.width(min:110,ideal:245)
             TableColumn(tr("pane.size"),sortUsing:EntrySort(.size)) { e in
@@ -197,6 +198,12 @@ struct PaneView: View {
                 ForEach(items) { e in
                     VStack(spacing:5) {
                         FileIcon(entry:e,size:density.gridIcon)
+                            .overlay(alignment:.bottomTrailing) {
+                                if !e.git.isEmpty {
+                                    gitBadge(e.git).fixedSize().padding(.horizontal,4).padding(.vertical,1)
+                                        .background(.background,in:Capsule())
+                                }
+                            }
                         Text(e.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center).font(.callout)
                     }.padding(5).frame(maxWidth:.infinity,minHeight:98,alignment:.top)
                     .background(pane.selection.contains(e.id) ? Color.accentColor.opacity(0.22) : .clear,in:RoundedRectangle(cornerRadius:8))

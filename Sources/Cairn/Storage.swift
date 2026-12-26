@@ -143,15 +143,34 @@ enum Tool {
         }.sorted()
     }
 
+    static func stage(_ paths: [String], at folder: URL) throws {
+        guard !paths.isEmpty else { return }
+        try run("/usr/bin/git",["--literal-pathspecs","add","--"] + paths,at:folder)
+    }
+
     static func gitStatus(_ folder: URL) -> [String:String] {
-        guard let data = try? run("/usr/bin/git", ["-c","core.fsmonitor=false","-c","status.relativePaths=true",
-            "status","--short","-z","--no-renames","--untracked-files=normal","--","."], at: folder) else { return [:] }
-        var result = [String:String]()
-        for row in String(decoding: data, as: UTF8.self).split(separator: "\0") {
-            guard let name = row.dropFirst(3).split(separator: "/").first else { continue }
-            result[String(name)] = row.prefix(2).trimmingCharacters(in: .whitespaces)
+        func status(_ untracked: String) -> Data? {
+            try? run("/usr/bin/git", ["-c","core.fsmonitor=false","status","--porcelain=v1","-z",
+                "--no-renames","--untracked-files=\(untracked)","--","."], at:folder)
         }
-        return result
+        // Porcelain paths start at the repository root, even when Git runs in a subfolder.
+        guard var data = status("normal"), !data.isEmpty,
+              let output = try? run("/usr/bin/git",["rev-parse","--show-prefix"],at:folder) else { return [:] }
+        let prefix = String(decoding:output.dropLast(),as:UTF8.self)
+        let length = prefix.count
+        // Git can collapse a wholly untracked folder into one entry for the folder itself.
+        if data == Data("?? \(prefix)\0".utf8), let expanded = status("all") { data = expanded }
+
+        var badges = [String:[String]]()
+        for row in data.split(separator:0) {
+            let path = String(decoding:row.dropFirst(3),as:UTF8.self)
+            guard path.hasPrefix(prefix) else { continue }
+            let name = String(path.dropFirst(length).prefix { $0 != "/" })
+            guard !name.isEmpty else { continue }
+            let code = String(decoding:row.prefix(2),as:UTF8.self).trimmingCharacters(in:.whitespaces)
+            if !badges[name,default:[]].contains(code) { badges[name,default:[]].append(code) }
+        }
+        return badges.mapValues { $0.joined(separator:" ") }
     }
 }
 
