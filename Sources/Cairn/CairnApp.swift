@@ -90,6 +90,7 @@ struct GeneralSettings: View {
 }
 
 struct FilesSettings: View {
+    @Environment(Browser.self) var app
     @AppStorage("hidden") var hidden = false
     @AppStorage("git") var git = true
     @AppStorage("density") var density = 1
@@ -97,7 +98,9 @@ struct FilesSettings: View {
     @AppStorage("defaultSort") var defaultSort = 0
     @AppStorage("defaultAscending") var ascending = true
     var body: some View {
+        @Bindable var app = app
         Form {
+            Toggle(tr("settings.showTree"),isOn:$app.treeVisible)
             Toggle(tr("settings.hidden"),isOn:$hidden).help(tr("help.hidden"))
             Toggle(tr("settings.git"),isOn:$git).help(tr("help.gitBadges"))
             Picker(tr("settings.density"),selection:$density) {
@@ -177,8 +180,9 @@ struct Shortcuts: Commands {
             Button(tr("menu.parent")) { app.parent() }.keyboardShortcut(.upArrow)
             Button(tr("menu.open")) { if let e = app.selected.first { app.openItem(e,in:app.active) } }.keyboardShortcut(.downArrow)
             Button(tr("menu.goTo")) { app.show(.path,app.active.current.path) }.keyboardShortcut("g",modifiers:[.command,.shift])
-            Button(tr("menu.refresh")) { app.active.refresh() }.keyboardShortcut("r")
+            Button(tr("menu.refresh")) { app.refresh(app.active) }.keyboardShortcut("r")
             Toggle(tr("menu.hidden"),isOn:$hidden).keyboardShortcut(".",modifiers:[.command,.shift])
+            Toggle(tr("settings.showTree"),isOn:$app.treeVisible).keyboardShortcut("b",modifiers:[.command,.shift])
             Button(tr("menu.switchPane")) { app.isLeft.toggle() }.keyboardShortcut("p",modifiers:.control).disabled(!app.dual)
             Button(tr("menu.inspector")) { app.inspector.toggle() }.keyboardShortcut("i")
             Button(tr("menu.favorite")) { app.bookmark(app.active.current) }.keyboardShortcut("d")
@@ -215,7 +219,7 @@ struct MainView: View {
     var body: some View {
         @Bindable var app = app
         HSplitView {
-            if app.sidebar { Sidebar().frame(minWidth:178,idealWidth:190,maxWidth:260) }
+            if app.sidebar { Sidebar().frame(minWidth:178,idealWidth:240,maxWidth:420) }
             Group {
                 if !app.dual { PaneView(pane:app.active) }
                 else if app.stacked {
@@ -228,7 +232,8 @@ struct MainView: View {
         }
         .toolbar { bar }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
-        .onChange(of:hidden) { app.refresh() }.onChange(of:git) { app.refresh() }
+        .onChange(of:hidden) { app.left.refresh(); app.right.refresh() }
+        .onChange(of:git) { app.left.refresh(); app.right.refresh() }
         .quickLookPreview($app.preview)
         .sheet(item:$app.dialog) { dialog in DialogView(type:dialog).environment(app) }
         .alert(tr("alert.interrupted"),isPresented:Binding(get:{app.error != nil},set:{ if !$0 {app.error = nil} })) {
@@ -270,6 +275,7 @@ struct MainView: View {
                 Toggle(tr("toolbar.dual"),isOn:$app.dual)
                 Toggle(tr("toolbar.stacked"),isOn:$app.stacked)
                 Toggle(tr("toolbar.linked"),isOn:$app.linked)
+                Toggle(tr("settings.showTree"),isOn:$app.treeVisible)
                 Toggle(tr("menu.hidden"),isOn:$hidden)
             } label: { Label(tr("toolbar.layout"),systemImage:app.stacked ? "rectangle.split.1x2":"rectangle.split.2x1") }
                 .help(tr("help.layout"))

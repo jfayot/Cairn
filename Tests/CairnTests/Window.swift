@@ -71,12 +71,7 @@ import SwiftUI
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps:true)
     defer { window.orderOut(nil) }
-    let deadline = Date(timeIntervalSinceNow:2)
-    while !window.isKeyWindow && Date() < deadline {
-        if let event = NSApp.nextEvent(matching:.any,until:deadline,inMode:.default,dequeue:true) {
-            NSApp.sendEvent(event)
-        }
-    }
+    waitForKeyWindow(window)
     try #require(window.isKeyWindow)
     view.layoutSubtreeIfNeeded()
     let lists = tables(in:view).sorted { $0.convert(.zero,to:nil).x < $1.convert(.zero,to:nil).x }
@@ -149,4 +144,139 @@ import SwiftUI
         NSApp.sendEvent(next)
     }
     RunLoop.current.run(until:Date(timeIntervalSinceNow:0.05))
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func treeClicks() async throws {
+    _ = NSApplication.shared
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let model = Browser()
+    model.hiddenFavorites = PresetFavorites.all.map(\.id)
+    model.favorites = []
+    model.spaces = []
+    let root = sandbox.a, child = root.child("Projects"), deep = child.child("Cairn")
+    try Storage.mkdir(child)
+    try Storage.mkdir(deep)
+    var nested = [root,child,deep]
+    for level in 3...12 {
+        let next = nested[level - 1].child("Level \(level)")
+        try Storage.mkdir(next)
+        nested.append(next)
+    }
+    for i in 1...40 { try Storage.mkdir(root.child("Sample \(i)")) }
+    let last = root.child("Sample 40")
+    let original = model.isLeft, sidebar = model.sidebar, showTree = model.showTree
+    defer { model.isLeft = original; model.sidebar = sidebar; model.showTree = showTree }
+    model.treeVisible = true
+    model.active.index = 0
+    model.active.tabs = [Tab(place:root)]
+    model.active.rows = try Storage.list(root,hidden:false)
+    model.other.tabs = [Tab(place:deep),Tab(place:last),Tab(place:nested[12])]
+    model.other.index = 1
+    model.active.mode = .list
+    let pane = model.active
+    let volume = MountedVolume(url:root.url!,name:"Test Disk",kind:.fixed,mountID:nil)
+    let view = NSHostingView(rootView:HStack {
+        Sidebar(locations:{ ([volume],nil) }).frame(width:240)
+        PaneView(pane:pane)
+    }.environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:900,height:520),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.alphaValue = 0
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil); pane.stopLoading(); model.tree.pause() }
+    func waitForCursor(_ place: Place) async throws {
+        for _ in 0..<100 {
+            if model.tree.cursor == place { return }
+            try await Task.sleep(for:.milliseconds(20))
+        }
+        try #require(model.tree.cursor == place)
+    }
+    try await waitForCursor(root)
+    model.isLeft.toggle()
+    try await waitForCursor(last)
+    let table = try #require(tables(in:view).first(where:{ $0.numberOfColumns == 1 }))
+    try await Task.sleep(for:.milliseconds(150))
+    #expect(table.visibleRect.intersects(table.rect(ofRow:2 + model.tree.rows.count - 1)))
+    model.active.index = 0
+    try await waitForCursor(deep)
+    #expect(model.tree.expanded == [root,child])
+    let expandedCount = table.numberOfRows
+    model.treeVisible = false
+    try await Task.sleep(for:.milliseconds(150))
+    #expect(model.sidebar && !model.treeVisible)
+    #expect(!Browser().showTree)
+    #expect(model.tree.loading.isEmpty && model.left.tree == nil && model.right.tree == nil)
+    #expect(table.numberOfRows == expandedCount - model.tree.rows.count + 1)
+    #expect(model.active.current == deep && model.active.tabs[0].past.isEmpty)
+    model.active.index = 2
+    model.sidebar = false
+    model.treeVisible = true
+    #expect(model.sidebar)
+    try await waitForCursor(nested[12])
+    #expect(Browser().showTree)
+    #expect(model.tree.rows.prefix(13).map(\.depth) == Array(0...12))
+    model.active.index = 0
+    try await waitForCursor(deep)
+    model.isLeft.toggle()
+    try await waitForCursor(root)
+    let policy = NSApp.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    defer { NSApp.setActivationPolicy(policy) }
+    NSApp.activate(ignoringOtherApps:true)
+    waitForKeyWindow(window)
+    try #require(window.isKeyWindow)
+    view.layoutSubtreeIfNeeded()
+    func point(_ row: Int, _ offset: CGFloat) -> NSPoint {
+        let rect = table.frameOfCell(atColumn:0,row:row)
+        return table.convert(NSPoint(x:rect.minX + offset,y:rect.midY),to:nil)
+    }
+    func key(_ code: UInt16,_ characters: String) throws {
+        let event = try #require(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
+            timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
+            characters:characters,charactersIgnoringModifiers:characters,isARepeat:false,keyCode:code))
+        NSApp.sendEvent(event)
+    }
+    let index = 2 // Favorites and Locations headers precede the test disk.
+    // At 240 pt wide the tenth disclosure is well past the former 77 pt cap.
+    try click(window,at:point(index+10,105))
+    #expect(!model.tree.expanded.contains(nested[10]))
+    #expect(model.tree.expanded.contains(nested[9]))
+    #expect(pane.current == root)
+    try click(window,at:point(index+1,60))
+    #expect(pane.current == child)
+    #expect(model.tree.focused)
+    try key(124,"\u{F703}")
+    #expect(model.tree.cursor == deep && pane.current == child)
+    try key(126,"\u{F700}")
+    #expect(model.tree.cursor == child)
+    try key(125,"\u{F701}")
+    #expect(model.tree.cursor == deep)
+    try key(123,"\u{F702}")
+    #expect(model.tree.cursor == deep && !model.tree.expanded.contains(deep))
+    try key(123,"\u{F702}")
+    #expect(model.tree.cursor == child)
+    try key(124,"\u{F703}")
+    try key(36,"\r")
+    #expect(pane.current == deep)
+    #expect(pane.tabs[0].past == [root,child])
+    try click(window,at:point(index+1,60))
+    try click(window,at:point(index+1,60),count:2)
+    #expect(!model.tree.expanded.contains(child))
+    #expect(pane.tabs[0].past == [root,child,deep])
+    try click(window,at:point(index,12))
+    #expect(!model.tree.expanded.contains(root))
+    #expect(pane.current == child)
+    #expect(model.other.current == deep)
+}
+
+@MainActor private func waitForKeyWindow(_ window: NSWindow) {
+    let deadline = Date(timeIntervalSinceNow:2)
+    while !window.isKeyWindow && Date() < deadline {
+        if let event = NSApp.nextEvent(matching:.any,until:deadline,inMode:.default,dequeue:true) {
+            NSApp.sendEvent(event)
+        }
+    }
 }

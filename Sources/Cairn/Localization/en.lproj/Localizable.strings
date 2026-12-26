@@ -10,6 +10,7 @@
 "settings.system" = "System";
 "settings.light" = "Light";
 "settings.dark" = "Dark";
+"settings.showTree" = "Show folder tree";
 "settings.hidden" = "Show hidden files";
 "settings.git" = "Show Git status";
 "settings.density" = "Density";
@@ -54,6 +55,7 @@
 "menu.trash" = "Move to Trash";
 "menu.saveWorkspace" = "Save Workspace…";
 "menu.openWith" = "Open With";
+"menu.openOtherPane" = "Open in Other Pane";
 "menu.openNewTab" = "Open in New Tab";
 "menu.toggleFavorite" = "Add to or Remove from Favorites";
 "menu.quickLook" = "Quick Look";
@@ -115,6 +117,9 @@
 "sidebar.pictures" = "Pictures";
 "sidebar.music" = "Music";
 "sidebar.movies" = "Movies";
+"sidebar.expand" = "Expand “{name}”";
+"sidebar.collapse" = "Collapse “{name}”";
+"sidebar.retry" = "Folder unavailable. Retry";
 "sidebar.favorites" = "Favorites";
 "sidebar.applications" = "Applications";
 "sidebar.unfavorite" = "Remove from Favorites";
@@ -183,6 +188,12 @@
 "guide.file" = "File";
 "guide.browse" = "Browsing Files";
 "guide.active" = "Active pane";
+"guide.tree" = "Folder tree";
+"guide.treeText" = "Use Layout or press ⇧⌘B to switch between the folder tree and a list of locations. Under Locations, click an arrow to expand or collapse a branch. Click a folder to open it in the active pane, or double-click to open it and toggle its branch. The tree follows the active tab. Right-click a folder for more actions.";
+"guide.treeMove" = "Move between folders";
+"guide.treeLeft" = "Collapse or go to parent";
+"guide.treeRight" = "Expand or go to first child";
+"guide.treeOpen" = "Open focused folder";
 "guide.browseText" = "Click a pane to activate it. Its tab bar changes color. Folders you select in the sidebar open in this pane.";
 "guide.viewText" = "Choose List, Grid or Columns in the toolbar. Each pane can use a different view.";
 "guide.layoutText" = "Use Layout to show one pane or arrange two side by side or vertically. Turn on Linked Navigation to open matching folders in both panes at once.";
@@ -308,7 +319,7 @@
 "help.back" = "Go back to {path}";
 "help.forward" = "Go forward to {path}";
 "help.create" = "Create a file, folder or tab, or save a workspace";
-"help.layout" = "Arrange panes, link navigation or show hidden files";
+"help.layout" = "Arrange panes, link navigation and toggle the folder tree and hidden files";
 "help.terminal" = "Open Terminal in the current folder (⇧⌘T)";
 "help.git" = "Show Git actions for the current folder";
 "help.search" = "Search this folder and its subfolders (⌘F)";

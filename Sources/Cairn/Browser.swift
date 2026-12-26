@@ -113,6 +113,7 @@ enum PresetFavorites {
     @ObservationIgnored var task: Task<Void,Never>?
     @ObservationIgnored var watcher: DispatchSourceFileSystemObject?
     @ObservationIgnored var delayed: Task<Void,Never>?
+    @ObservationIgnored weak var tree: FolderTree?
     var current: Place { tabs[index].place }
     var snapshot: Snapshot { Snapshot(places: tabs.map(\.place), index: index, mode: mode) }
     var session: SessionPane {
@@ -227,7 +228,9 @@ enum PresetFavorites {
             self.delayed?.cancel()
             self.delayed = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(350))
-                if !Task.isCancelled { self?.refresh() }
+                guard let self, !Task.isCancelled else { return }
+                self.refresh()
+                if let tree = self.tree, tree.expanded.contains(self.current) { tree.load(self.current) }
             }
         }
         source.setCancelHandler { Darwin.close(fd) }
@@ -274,6 +277,7 @@ struct Job: Identifiable {
     }
 }
 @MainActor @Observable final class Browser {
+    let tree = FolderTree()
     let left = Pane(home)
     let right = Pane(home.appendingPathComponent("Downloads"))
     var isLeft = true {
@@ -294,6 +298,17 @@ struct Job: Identifiable {
     var inspectorPage = 0
     var sidebar = true {
         didSet { UserDefaults.standard.set(sidebar, forKey:"layoutSidebar") }
+    }
+    var showTree = true {
+        didSet { UserDefaults.standard.set(showTree,forKey:"layoutFolderTree") }
+    }
+    // The shortcut can reveal the tree even when the entire sidebar is hidden.
+    var treeVisible: Bool {
+        get { sidebar && showTree }
+        set {
+            if newValue { sidebar = true }
+            showTree = newValue
+        }
     }
     var error: String?
     private(set) var unmounting: MountedVolume?
@@ -329,6 +344,7 @@ struct Job: Identifiable {
         linked = d.object(forKey:"layoutLinked") as? Bool ?? false
         inspector = d.object(forKey:"layoutInspector") as? Bool ?? false
         sidebar = d.object(forKey:"layoutSidebar") as? Bool ?? true
+        showTree = d.object(forKey:"layoutFolderTree") as? Bool ?? true
         if d.bool(forKey:"restoreSession"), let s: Session = Browser.read("session") {
             left.restoreSession(s.left)
             right.restoreSession(s.right)
@@ -376,7 +392,10 @@ struct Job: Identifiable {
         history.insert(Date().formatted(.dateTime.hour().minute().second().locale(Localization.shared.locale)) + "  " + msg, at: 0)
         history = Array(history.prefix(250))
     }
-    func refresh() { left.refresh(); right.refresh() }
+    func refresh(_ pane: Pane? = nil) {
+        if let pane { pane.refresh() } else { left.refresh(); right.refresh() }
+        if treeVisible { tree.refresh() }
+    }
     private func canLeave(_ name: String, matches: (Place) -> Bool) -> Bool {
         guard unmounting == nil else { return false }
         guard tasks == 0, running?.involves(matches) != true, !pending.contains(where:{ $0.involves(matches) }) else {

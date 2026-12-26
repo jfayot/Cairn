@@ -252,6 +252,36 @@ enum Tool {
 }
 
 enum Storage {
+    // macOS directory enumeration can reject a final symlink. Keep the original
+    // path for navigation and use its target only for enumeration.
+    private static func directoryURL(_ url: URL) -> URL {
+        (try? url.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink) == true
+            ? url.resolvingSymlinksInPath() : url
+    }
+
+    // Listing a branch should not fetch tags, file sizes or Git status for every file.
+    static func folders(_ root: Place, hidden: Bool) throws -> [Place] {
+        guard let url = root.url else { return [] }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey]
+        let urls = try fm.contentsOfDirectory(at:directoryURL(url),includingPropertiesForKeys:Array(keys),
+                                              options:hidden ? [] : .skipsHiddenFiles)
+        var names = [String]()
+        // A chain of symbolic links can revisit any logical ancestor, even across volumes.
+        lazy var ancestors = Set(root.ancestors.compactMap { $0.url?.resolvingSymlinksInPath().path })
+        for child in urls {
+            try Task.checkCancellation()
+            guard let info = try? child.resourceValues(forKeys:keys) else { continue }
+            if info.isSymbolicLink == true {
+                let target = child.resolvingSymlinksInPath()
+                guard let resolved = try? target.resourceValues(forKeys:keys),
+                      resolved.isDirectory == true, resolved.isPackage != true,
+                      !ancestors.contains(target.path) else { continue }
+            } else if info.isDirectory != true || info.isPackage == true { continue }
+            names.append(child.lastPathComponent)
+        }
+        return names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map(root.child)
+    }
+
     struct RemoteRow: Decodable {
         let Name: String
         let IsDir: Bool
@@ -272,7 +302,7 @@ enum Storage {
             }
         }
         let keys: Set<URLResourceKey> = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey,.fileSizeKey,.contentModificationDateKey,.tagNamesKey]
-        let urls = try fm.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys), options: hidden ? [] : .skipsHiddenFiles)
+        let urls = try fm.contentsOfDirectory(at: directoryURL(url), includingPropertiesForKeys: Array(keys), options: hidden ? [] : .skipsHiddenFiles)
         let status = git ? Tool.gitStatus(url) : [:]
         return urls.compactMap { u in
             guard let v = try? u.resourceValues(forKeys: keys) else { return nil }

@@ -36,6 +36,10 @@ If you have the source tree and a built `dist/Cairn.app`, `Installer-Cairn.comma
 
 The tinted tab bar marks the active pane. Click a sidebar location to open it in that pane. Click an item to select it, hold ⌘ while clicking to change a multiple selection, or double-click a folder to enter it. Use the arrows and path bar to navigate. Choose List, Grid or Columns in the toolbar. Columns shows sibling folders beside the current list. Use **Layout** to show one pane, stack the panes or link their navigation.
 
+The **Locations** tree follows the active tab. Use **Settings → Files & Views → Show folder tree** to switch between the tree and a flat list of locations. The same toggle is available in **Layout** and **Navigation** (⇧⌘B). Cairn remembers your choice.
+
+Click a chevron to explore a branch without leaving the current folder. Click a folder name to open it in the active pane, or double-click to open it and toggle the branch. Right-click to open in another tab or pane, change a favorite, or refresh a branch. Local folders, iCloud Drive and mounted shares expand on demand. Rclone profiles remain shortcuts.
+
 Right-click a selection for available actions. The filter at the bottom matches names and tags in the current folder. The sort menu sits to the left of the item count. Click the star to add or remove a favorite. Workspaces save each pane’s paths, active tab and view mode in local preferences. The log lasts for the current session.
 
 Press ⌘P for **Quick Open**. Type part of a name to see up to 60 distinct matches from favorites, open tabs and the active pane’s visible items. Press Return to open the first match. Press ⌘? for the built-in guide and shortcut reference.
@@ -47,6 +51,10 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘? | Cairn Help |
 | ⌘, | Settings and interface language |
 | ⌘T / ⌘W | New tab / close tab |
+| ⇧⌘B | Show or hide the folder tree |
+| ↑ / ↓ in the tree | Focus the previous or next folder |
+| ← / → in the tree | Collapse or go to the parent / expand or go to the first child |
+| Return in the tree | Open the focused folder |
 | ⌘↑ / ⌘↓ | Enclosing folder / open |
 | Tab in a list or ⌃P | Switch panes |
 | ⌘⇧G / ⌘P | Go to Folder / Quick Open |
@@ -106,17 +114,18 @@ open dist/Cairn.app
 
 The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle.
 
-Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The selection test briefly activates an invisible window and simulates clicks in both panes using temporary folders.
+Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate invisible windows and use temporary folders to check selection in both panes and tree navigation.
 
 ```sh
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
+CAIRN_CLICKS=1 ./swift-local test --filter treeClicks
 ```
 
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
-- `Browser.swift` manages panes, tabs and the transfer queue.
+- `Browser.swift` manages panes, tabs and the transfer queue. `FolderTree.swift` manages the sidebar tree.
 - `Sync.swift` implements search and synchronization.
 - `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift`, `Inspection.swift` and `HelpGuide.swift` define the interface.
 - `Localization.swift` loads the language catalogs in `Sources/Cairn/Localization`.

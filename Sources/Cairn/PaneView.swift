@@ -51,7 +51,7 @@ struct PaneView: View {
         .simultaneousGesture(TapGesture().onEnded { activate() })
         .onChange(of: active) { _, value in if value { focused = true } }
         .onChange(of: focused) { _, value in if value { activate() } }
-        .onChange(of: pane.current) { _,_ in if active { focused = true } }
+        .onChange(of: pane.current) { _,_ in if active && !app.tree.focused { focused = true } }
     }
     private var tabBar: some View {
         HStack(spacing:4) {
@@ -114,7 +114,7 @@ struct PaneView: View {
             Button { app.bookmark(pane.current) } label: {
                 Image(systemName:isFavorite ? "star.fill":"star")
             }.accessibilityLabel(favoriteAction).help(favoriteAction)
-            Button { pane.refresh() } label: { Image(systemName:"arrow.clockwise") }
+            Button { app.refresh(pane) } label: { Image(systemName:"arrow.clockwise") }
                 .accessibilityLabel(tr("menu.refresh")).help(tr("menu.refresh"))
         }.font(.system(size:12)).buttonStyle(.plain).padding(.horizontal,10).frame(height:32)
     }

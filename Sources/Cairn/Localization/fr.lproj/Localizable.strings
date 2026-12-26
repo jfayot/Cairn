@@ -10,6 +10,7 @@
 "settings.system" = "Système";
 "settings.light" = "Clair";
 "settings.dark" = "Sombre";
+"settings.showTree" = "Afficher l’arborescence";
 "settings.hidden" = "Afficher les fichiers cachés";
 "settings.git" = "Afficher les statuts Git";
 "settings.density" = "Densité";
@@ -54,6 +55,7 @@
 "menu.trash" = "Placer dans la corbeille";
 "menu.saveWorkspace" = "Enregistrer l’espace…";
 "menu.openWith" = "Ouvrir avec";
+"menu.openOtherPane" = "Ouvrir dans l’autre panneau";
 "menu.openNewTab" = "Ouvrir dans un nouvel onglet";
 "menu.toggleFavorite" = "Ajouter ou retirer des favoris";
 "menu.quickLook" = "Coup d’œil";
@@ -115,6 +117,9 @@
 "sidebar.pictures" = "Images";
 "sidebar.music" = "Musique";
 "sidebar.movies" = "Vidéos";
+"sidebar.expand" = "Développer « {name} »";
+"sidebar.collapse" = "Réduire « {name} »";
+"sidebar.retry" = "Dossier inaccessible. Réessayer";
 "sidebar.favorites" = "Favoris";
 "sidebar.applications" = "Applications";
 "sidebar.unfavorite" = "Retirer des favoris";
@@ -183,6 +188,12 @@
 "guide.file" = "Fichier";
 "guide.browse" = "Parcourir les fichiers";
 "guide.active" = "Panneau actif";
+"guide.tree" = "Arborescence";
+"guide.treeText" = "Utilisez Disposition ou appuyez sur ⇧⌘B pour basculer entre l’arborescence et la liste des emplacements. Sous Emplacements, cliquez sur une flèche pour développer ou réduire une branche. Cliquez sur un dossier pour l’ouvrir dans le panneau actif. Un double-clic ouvre le dossier et développe ou réduit sa branche. L’arborescence suit l’onglet actif. Un clic droit affiche les autres actions.";
+"guide.treeMove" = "Parcourir les dossiers";
+"guide.treeLeft" = "Réduire ou remonter au dossier parent";
+"guide.treeRight" = "Développer ou aller au premier sous-dossier";
+"guide.treeOpen" = "Ouvrir le dossier ciblé";
 "guide.browseText" = "Cliquez dans un panneau pour l’activer. Sa barre d’onglets se colore. Les dossiers choisis dans la barre latérale s’ouvrent dans ce panneau.";
 "guide.viewText" = "Choisissez Liste, Grille ou Colonnes dans la barre d’outils. Chaque panneau peut avoir sa propre présentation.";
 "guide.layoutText" = "Dans Disposition, affichez un panneau, deux côte à côte ou deux superposés. Activez Navigation synchronisée pour ouvrir les dossiers de même nom dans les deux panneaux.";
@@ -308,7 +319,7 @@
 "help.back" = "Revenir à {path}";
 "help.forward" = "Avancer vers {path}";
 "help.create" = "Créer un fichier, un dossier ou un onglet, ou enregistrer un espace";
-"help.layout" = "Disposer les panneaux, synchroniser la navigation ou afficher les fichiers cachés";
+"help.layout" = "Disposer les panneaux, synchroniser la navigation et gérer l’affichage de l’arborescence et des fichiers cachés";
 "help.terminal" = "Ouvrir Terminal dans le dossier actuel (⇧⌘T)";
 "help.git" = "Afficher les commandes Git du dossier actuel";
 "help.search" = "Rechercher dans ce dossier et ses sous-dossiers (⌘F)";

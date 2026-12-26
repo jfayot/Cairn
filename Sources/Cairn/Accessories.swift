@@ -3,9 +3,85 @@ import Quartz
 
 struct Sidebar: View {
     @Environment(Browser.self) var app
+    var locations: @Sendable () -> ([MountedVolume], Place?) = {
+        let url = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
+        return (MountedVolume.list(),fm.fileExists(atPath:url.path) ? Place(url.path) : nil)
+    }
     @State private var volumes = [MountedVolume]()
     @State private var volumeRevision = 0
+    @State private var cloud: Place?
+    @AppStorage("hidden") private var hidden = false
+    @FocusState private var focused: Bool
+    private var tree: FolderTree { app.tree }
+
+    private struct Navigation: Equatable {
+        let tab: UUID
+        let place: Place
+        let roots: [Place]
+        let hidden: Bool
+    }
+
+    static func indentationStep(width: CGFloat, deepestLevel: Int) -> CGFloat {
+        // Share the available space across all levels, reserving room for the
+        // sidebar insets, disclosure button, folder icon and a readable label.
+        let available = max(0,width - 124)
+        return min(11,available / CGFloat(max(1,deepestLevel)))
+    }
+
     var body: some View {
+        let pane = app.active
+        let navigation = Navigation(tab:pane.tabs[pane.index].id,place:pane.current,roots:tree.roots,hidden:hidden)
+        let rows = app.showTree ? tree.rows : []
+        let deepestLevel = rows.lazy.map(\.depth).max() ?? 0
+        ScrollViewReader { reader in
+            GeometryReader { geometry in
+                list(rows,indent:Self.indentationStep(width:geometry.size.width,deepestLevel:deepestLevel))
+                    .focused($focused)
+                    .onChange(of:focused) { tree.focused = app.showTree && focused }
+                    .onKeyPress(keys:[.upArrow,.downArrow,.leftArrow,.rightArrow,.return]) { press in
+                        guard press.modifiers.intersection([.command,.option,.control,.shift]).isEmpty else { return .ignored }
+                        return move(press.key,in:rows,reader:reader)
+                    }
+                    .task(id:app.showTree ? navigation : nil) {
+                        guard app.showTree else { return }
+                        guard let place = await tree.reveal(navigation.place), !Task.isCancelled else { return }
+                        tree.cursor = place
+                        reader.scrollTo(place)
+                    }
+            }
+        }
+        .task(id:volumeRevision) {
+            let (mounted,drive) = await Task.detached(operation:locations).value
+            guard !Task.isCancelled else { return }
+            for old in volumes where !mounted.contains(where:{ $0.url == old.url && $0.mountID == old.mountID }) {
+                tree.collapse(Place(old.url.path))
+            }
+            volumes = mounted
+            cloud = drive
+            updateTree()
+        }
+        .onChange(of:hidden) { updateTree() }
+        .onChange(of:app.showTree) { updateTree() }
+        .onDisappear { pauseTree() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in volumeRevision += 1 }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in volumeRevision += 1 }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in volumeRevision += 1 }
+    }
+
+    private func updateTree() {
+        guard app.showTree else { pauseTree(); return }
+        tree.configure(roots:volumes.map { Place($0.url.path) } + [cloud].compactMap { $0 },hidden:hidden)
+        app.left.tree = tree
+        app.right.tree = tree
+    }
+
+    private func pauseTree() {
+        app.left.tree = nil
+        app.right.tree = nil
+        tree.pause()
+    }
+
+    private func list(_ rows: [FolderTree.Row], indent: CGFloat) -> some View {
         List {
             Section(tr("sidebar.favorites")) {
                 ForEach(PresetFavorites.all.filter { !app.hiddenFavorites.contains($0.id) }) { preset in
@@ -17,22 +93,23 @@ struct Sidebar: View {
                 }
             }
             Section(tr("sidebar.locations")) {
-                ForEach(volumes) { volume in
-                    let icon = volume.kind == .network ? "network" : (volume.url.path == "/" ? "internaldrive" : "externaldrive")
-                    locationRow(volume.name,icon,Place(volume.url.path),
-                                actionTitle:volume.canUnmount ? volume.actionTitle : nil,
-                                inProgress:app.unmounting?.url == volume.url) {
-                        Task { await app.unmount(volume) }
+                if app.showTree {
+                    ForEach(rows) { item in treeRow(item,indent:indent) }
+                } else {
+                    ForEach(volumes) { volume in
+                        let place = Place(volume.url.path)
+                        HStack(spacing:4) {
+                            row(volume.name,volumeIcon(volume),place)
+                            if volume.canUnmount { ejectVolume(volume) }
+                        }
+                        .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.13) : Color.clear)
+                        .contextMenu { if volume.canUnmount { unmountButton(volume) } }
                     }
+                    if let cloud { row(tr("sidebar.icloud"),"icloud",cloud) }
                 }
                 ForEach(app.openRemotes,id:\.self) { remote in
-                    locationRow(remote + ":","network",Place("/",on:remote),
-                                actionTitle:tr("sidebar.disconnect",["name":remote])) {
-                        app.disconnect(remote:remote)
-                    }
+                    remoteRow(remote)
                 }
-                let cloud = home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-                if fm.fileExists(atPath:cloud.path) { row(tr("sidebar.icloud"),"icloud",Place(cloud.path)) }
                 Button { app.show(.connect) } label: { Label(tr("menu.connect"),systemImage:"network") }.buttonStyle(.plain)
                     .help(tr("toolbar.connectHelp"))
             }
@@ -48,36 +125,138 @@ struct Sidebar: View {
                     .help(tr("help.saveWorkspace"))
             }
         }.listStyle(.sidebar)
-            .task(id:volumeRevision) {
-                let mounted = await Task.detached { MountedVolume.list() }.value
-                if !Task.isCancelled { volumes = mounted }
-            }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in volumeRevision += 1 }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in volumeRevision += 1 }
-            .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didRenameVolumeNotification)) { _ in volumeRevision += 1 }
     }
-    private func locationRow(_ name: String,_ icon: String,_ place: Place, actionTitle: String?,
-                             inProgress: Bool = false, action: @escaping () -> Void) -> some View {
-        HStack(spacing:4) {
-            row(name,icon,place)
-            if let actionTitle {
-                if inProgress {
-                    ProgressView().controlSize(.small).accessibilityLabel(actionTitle)
-                } else {
-                    Button(action:action) { Image(systemName:"eject.fill").frame(width:20,height:20) }
-                        .buttonStyle(.borderless).accessibilityLabel(actionTitle).help(actionTitle)
-                        .disabled(app.unmounting != nil)
-                }
+
+    private func move(_ key: KeyEquivalent, in rows: [FolderTree.Row], reader: ScrollViewProxy) -> KeyPress.Result {
+        guard let index = rows.firstIndex(where:{ $0.id == tree.cursor }) ?? rows.indices.first else { return .ignored }
+        let item = rows[index]
+        var destination = item.id
+        switch key {
+        case .upArrow:
+            if index > 0 { destination = rows[index - 1].id }
+        case .downArrow:
+            if index + 1 < rows.count { destination = rows[index + 1].id }
+        case .leftArrow:
+            if tree.expanded.contains(item.id) && !tree.isLeaf(item.id) { tree.collapse(item.id) }
+            else if item.depth > 0 { destination = item.id.parent }
+        case .rightArrow:
+            if !tree.expanded.contains(item.id) || tree.errors[item.id] != nil { tree.load(item.id) }
+            else if index + 1 < rows.count, rows[index + 1].depth > item.depth { destination = rows[index + 1].id }
+        case .return: open(item.id)
+        default: return .ignored
+        }
+        tree.cursor = destination
+        reader.scrollTo(destination)
+        return .handled
+    }
+
+    private func open(_ place: Place) {
+        tree.cursor = place
+        // PaneView observes navigation before SwiftUI delivers the focus change.
+        tree.focused = true
+        focused = true
+        if app.active.current != place { app.active.go(place) }
+    }
+
+    private func treeRow(_ item: FolderTree.Row, indent: CGFloat) -> some View {
+        let place = item.id
+        let volume = item.depth == 0 ? volumes.first { $0.url.path == place.path } : nil
+        let title = volume?.name ?? (place == cloud ? tr("sidebar.icloud") : place.title)
+        let icon = volume.map(volumeIcon) ?? (place == cloud ? "icloud" : "folder.fill")
+        let expanded = tree.expanded.contains(place)
+        let leaf = tree.isLeaf(place)
+        let disclosure = expanded ? tr("sidebar.collapse",["name":title]) : tr("sidebar.expand",["name":title])
+        return VStack(alignment:.leading,spacing:2) {
+            HStack(spacing:3) {
+                Button {
+                    tree.cursor = place
+                    focused = true
+                    tree.toggle(place)
+                } label: {
+                    Image(systemName:expanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size:10,weight:.semibold)).foregroundStyle(.secondary)
+                        .frame(width:16,height:22).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(disclosure).help(disclosure)
+                    .disabled(leaf).opacity(leaf ? 0 : 1).accessibilityHidden(leaf)
+                Button {
+                    open(place)
+                    if !leaf, let event = NSApp.currentEvent, event.type == .leftMouseUp, event.clickCount == 2 {
+                        tree.toggle(place)
+                    }
+                } label: {
+                    HStack(spacing:5) {
+                        Image(systemName:icon).foregroundStyle(Color.accentColor).frame(width:17)
+                        Text(title).lineLimit(1).truncationMode(.middle)
+                    }.frame(maxWidth:.infinity,alignment:.leading).frame(height:22).contentShape(Rectangle())
+                }.buttonStyle(.plain).help(place.id)
+                if tree.loading[place] != nil { ProgressView().controlSize(.small).help(tr("pane.loading")) }
+                if let volume, volume.canUnmount { ejectVolume(volume) }
             }
+            if let error = tree.errors[place] {
+                Button { tree.load(place) } label: {
+                    Label(tr("sidebar.retry"),systemImage:"exclamationmark.triangle")
+                        .foregroundStyle(.secondary).font(.caption)
+                }.buttonStyle(.plain).padding(.leading,19).help(error)
+            }
+        }
+        .padding(.leading,CGFloat(item.depth) * indent)
+        .overlay {
+            if focused && tree.cursor == place {
+                RoundedRectangle(cornerRadius:5).strokeBorder(Color.accentColor).allowsHitTesting(false)
+            }
+        }
+        .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.16) : Color.clear)
+        .contextMenu {
+            Button(tr("menu.openNewTab")) { app.active.go(place,new:true) }
+            Button(tr("menu.openOtherPane")) { app.other.go(place) }.disabled(!app.dual)
+            Button(app.favorites.contains(place) ? tr("sidebar.unfavorite") : tr("help.addFavorite")) { app.bookmark(place) }
+            Button(tr("menu.refresh")) { tree.load(place) }
+            if let volume, volume.canUnmount {
+                Divider()
+                unmountButton(volume)
+            }
+        }
+    }
+
+    private func volumeIcon(_ volume: MountedVolume) -> String {
+        volume.kind == .network ? "network" : (volume.url.path == "/" ? "internaldrive" : "externaldrive")
+    }
+
+    private func ejectVolume(_ volume: MountedVolume) -> some View {
+        eject(volume.actionTitle,inProgress:app.unmounting?.url == volume.url) {
+            Task { await app.unmount(volume) }
+        }
+    }
+
+    private func unmountButton(_ volume: MountedVolume) -> some View {
+        Button(volume.actionTitle,systemImage:"eject") { Task { await app.unmount(volume) } }
+            .disabled(app.unmounting != nil)
+    }
+
+    @ViewBuilder private func eject(_ title: String, inProgress: Bool, action: @escaping () -> Void) -> some View {
+        if inProgress {
+            ProgressView().controlSize(.small).accessibilityLabel(title)
+        } else {
+            Button(action:action) { Image(systemName:"eject.fill").frame(width:20,height:20) }
+                .buttonStyle(.borderless).accessibilityLabel(title).help(title)
+                .disabled(app.unmounting != nil)
+        }
+    }
+
+    private func remoteRow(_ remote: String) -> some View {
+        let place = Place("/",on:remote)
+        let title = tr("sidebar.disconnect",["name":remote])
+        return HStack(spacing:4) {
+            row(remote + ":","network",place)
+            eject(title,inProgress:false) { app.disconnect(remote:remote) }
         }
         .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.13) : Color.clear)
         .contextMenu {
-            if let actionTitle {
-                Button(actionTitle,systemImage:"eject",action:action).disabled(app.unmounting != nil)
-            }
+            Button(title,systemImage:"eject") { app.disconnect(remote:remote) }.disabled(app.unmounting != nil)
         }
     }
-    func row(_ title: String,_ icon: String,_ place: Place) -> some View {
+
+    private func row(_ title: String,_ icon: String,_ place: Place) -> some View {
         Button { app.active.go(place) } label: {
             Label { Text(title).lineLimit(1) } icon: { Image(systemName:icon).foregroundStyle(Color.accentColor) }
                 .frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,3).contentShape(Rectangle())

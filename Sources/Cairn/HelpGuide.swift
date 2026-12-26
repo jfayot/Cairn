@@ -78,6 +78,7 @@ struct HelpGuide: View {
         switch page {
         case .browse:
             paragraph(tr("guide.active"),tr("guide.browseText"))
+            paragraph(tr("guide.tree"),tr("guide.treeText"))
             paragraph(tr("toolbar.view"),tr("guide.viewText"))
             paragraph(tr("toolbar.layout"),tr("guide.layoutText"))
         case .tabs:
@@ -112,6 +113,9 @@ struct HelpGuide: View {
     }
 
     private typealias Command = (keys:String, title:String)
+    private var treeKeys: [Command] {
+        [("⇧⌘B",tr("settings.showTree")),("↑↓",tr("guide.treeMove")),("←",tr("guide.treeLeft")),("→",tr("guide.treeRight")),("↩",tr("guide.treeOpen"))]
+    }
     private var commands: [Command] {
         let newTab = ("⌘T",tr("menu.newTab")), closeTab = ("⌘W",tr("menu.closeTab"))
         let connect = ("⌘K",tr("menu.connect")), search = ("⌘F",tr("menu.search"))
@@ -119,7 +123,7 @@ struct HelpGuide: View {
         let switchPane = ("⌃P",tr("menu.switchPane")), terminal = ("⇧⌘T",tr("menu.terminal"))
         let files = ("",tr("menu.compareFiles")), folders = ("⇧⌘S",tr("menu.compareFolders"))
         switch page {
-        case .browse: return [parent,open,switchPane]
+        case .browse: return [parent,open,switchPane] + treeKeys
         case .tabs: return [newTab,closeTab,quick]
         case .search: return [search]
         case .sync: return [files,folders]
@@ -129,7 +133,7 @@ struct HelpGuide: View {
             return [newTab,closeTab,("⇧⌘N",tr("menu.newFolder")),("⌘N",tr("menu.newFile")),connect,search]
         case .navigation:
             return [quick,parent,open,("⇧⌘G",tr("menu.goTo")),("⌘R",tr("menu.refresh")),("⇧⌘.",tr("menu.hidden")),
-                    switchPane,("⌘I",tr("menu.inspector")),("⌘D",tr("menu.favorite")),terminal]
+                    switchPane,("⌘I",tr("menu.inspector")),("⌘D",tr("menu.favorite")),terminal] + treeKeys
         case .operations:
             return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),files,folders,
                     ("⌥⌘C",tr("menu.copyFiles")),("⌥⌘V",tr("menu.pasteFiles")),("⇧⌘R",tr("menu.rename")),("⌘⌫",tr("menu.trash"))]
