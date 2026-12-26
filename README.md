@@ -1,4 +1,4 @@
-# Cairn 0.1.0
+# Cairn 0.2.0
 
 Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and AppKit. The prebuilt app targets Apple Silicon. It is signed locally and has no Apple notarization.
 
@@ -22,7 +22,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 
 ## Getting started
 
-Download `Cairn-0.1.0.zip` from the [latest release](https://github.com/jfayot/Cairn/releases) and unzip it. The app is ad-hoc signed without notarization, so on first launch macOS may block it: right-click the app, choose **Open**, and confirm. Alternatively run `xattr -d com.apple.quarantine /path/to/Cairn.app` in Terminal. On first launch, macOS may ask for access to Downloads. Grant access to folders as needed. Cairn can start without Full Disk Access.
+Download `Cairn-0.2.0.zip` from the [latest release](https://github.com/jfayot/Cairn/releases) and unzip it. The app is ad-hoc signed without notarization, so on first launch macOS may block it: right-click the app, choose **Open**, and confirm. Alternatively run `xattr -d com.apple.quarantine /path/to/Cairn.app` in Terminal. On first launch, macOS may ask for access to Downloads. Grant access to folders as needed. Cairn can start without Full Disk Access.
 
 To build from source instead, clone the repository and follow [Development](#development).
 
