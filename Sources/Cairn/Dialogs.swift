@@ -14,8 +14,12 @@ struct DialogView: View {
     @State private var saving = false
     @FocusState private var focus: Bool
     var body: some View {
+        if type == .help { HelpGuide() }
+        else { form }
+    }
+    private var form: some View {
         @Bindable var app = app
-        VStack(alignment:.leading,spacing:15) {
+        return VStack(alignment:.leading,spacing:15) {
             Label(type.title,systemImage:type == .connect ? "network" : "folder")
                 .font(.title3.bold())
             if type == .compare { Comparison() }
@@ -169,7 +173,7 @@ struct DialogView: View {
                 try Storage.saveText(bytes,to:file.place,original:original)
             }) { app.dialog = nil }
             return
-        case .compare,.diff,.archive,.quick: break
+        case .compare,.diff,.archive,.quick,.help: break
         }
         app.dialog = nil
     }

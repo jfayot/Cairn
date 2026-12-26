@@ -169,6 +169,45 @@
 "dialog.commit" = "Créer un commit Git";
 "dialog.tags" = "Étiquettes Finder";
 "dialog.edit" = "Modifier le texte";
+"dialog.help" = "Aide";
+
+/* Help guide */
+"guide.title" = "Aide de Cairn";
+"guide.intro" = "Appuyez sur ⌘? pour rouvrir ce guide.";
+"guide.topics" = "Guide d’utilisation";
+"guide.shortcuts" = "Raccourcis clavier";
+"guide.related" = "Commandes utiles";
+"guide.menuOnly" = "Menu uniquement";
+"guide.file" = "Fichier";
+"guide.browse" = "Parcourir les fichiers";
+"guide.active" = "Panneau actif";
+"guide.browseText" = "Cliquez dans un panneau pour l’activer. Sa barre d’onglets se colore. Les dossiers choisis dans la barre latérale s’ouvrent dans ce panneau.";
+"guide.viewText" = "Choisissez Liste, Grille ou Colonnes dans la barre d’outils. Chaque panneau peut avoir sa propre présentation.";
+"guide.layoutText" = "Dans Disposition, affichez un panneau, deux côte à côte ou deux superposés. Activez Navigation synchronisée pour ouvrir les dossiers de même nom dans les deux panneaux.";
+"guide.tabs" = "Onglets et espaces";
+"guide.tabsHeading" = "Onglets";
+"guide.tabsText" = "Cliquez sur + dans la barre d’onglets pour ouvrir le dossier actuel dans un nouvel onglet. Chaque onglet conserve son historique.";
+"guide.workspaceText" = "Dans la rubrique Espaces de la barre latérale, cliquez sur Enregistrer pour mémoriser les onglets et la présentation des deux panneaux. Cliquez sur le nom de l’espace pour le restaurer.";
+"guide.quickText" = "Saisissez une partie du nom pour accéder à un favori, à un onglet ouvert ou à un élément du dossier actuel.";
+"guide.search" = "Filtre et recherche";
+"guide.filterText" = "Utilisez le filtre en bas du panneau pour limiter la liste par nom ou par étiquette. Effacez le filtre pour tout afficher à nouveau.";
+"guide.searchText" = "Cliquez sur Rechercher pour explorer le dossier et ses sous-dossiers par nom, extension ou étiquette. Cairn affiche jusqu’à 5 000 résultats.";
+"guide.contents" = "Contenu des fichiers";
+"guide.contentsText" = "Pour trouver une expression dans les fichiers, cochez l’option de recherche dans le texte. Cairn examine les fichiers texte UTF-8 locaux de moins de 4 Mo.";
+"guide.sync" = "Comparer et synchroniser";
+"guide.syncText" = "Ouvrez un dossier par panneau et cliquez sur Comparer pour vérifier les noms, tailles et dates de modification. Pour comparer du texte, sélectionnez un fichier par panneau et choisissez Opérations → Comparer les fichiers.";
+"guide.direction" = "Sens de la synchronisation";
+"guide.directionText" = "Vérifiez le sens et les éléments cochés. Par défaut, Cairn ajoute les éléments manquants et copie les dossiers en entier, fichiers cachés compris. La synchronisation ne supprime rien.";
+"guide.backups" = "Sauvegardes";
+"guide.backupsText" = "Cochez un fichier local plus récent pour remplacer l’ancien. Cairn conserve une sauvegarde masquée à côté du fichier et indique son chemin dans Inspecteur → Journal.";
+"guide.connect" = "Connexions";
+"guide.connectText" = "Les volumes montés apparaissent dans la barre latérale. Pour monter un volume réseau, cliquez sur Connexion et saisissez une adresse SMB, AFP ou WebDAV, par exemple smb://serveur/partage. macOS demande vos identifiants.";
+"guide.profilesText" = "Pour SFTP, FTP(S) ou le stockage en ligne, lancez rclone config dans Terminal. Choisissez ensuite le profil dans Connexion.";
+"guide.remoteText" = "L’ouverture d’un fichier distant crée une copie temporaire. Pour enregistrer les modifications sur le serveur, faites un clic droit sur le fichier et choisissez Modifier le texte.";
+"guide.git" = "Git et Terminal";
+"guide.gitText" = "Ouvrez un dépôt local. Cochez Afficher les statuts Git dans les réglages pour repérer les modifications à côté des noms de fichiers.";
+"guide.commitText" = "Sélectionnez des fichiers puis choisissez Git → Indexer la sélection. Le commit inclut toutes les modifications indexées. Utilisez Push pour publier vos commits ou Pull pour mettre à jour la branche locale en avance rapide.";
+"guide.terminalText" = "Cliquez sur Terminal dans la barre d’outils pour ouvrir un terminal dans le dossier local actif.";
 
 /* Search */
 "search.contents" = "Chercher dans les fichiers texte UTF-8 locaux de moins de 4 Mo";

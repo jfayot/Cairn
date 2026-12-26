@@ -38,10 +38,13 @@ The tinted tab bar marks the active pane. Click a sidebar location to open it in
 
 Right-click a selection for available actions. The filter at the bottom matches names and tags in the current folder. The sort menu sits to the left of the item count. Click the star to add or remove a favorite. Workspaces save each pane’s paths, active tab and view mode in local preferences. The log lasts for the current session.
 
+Press ⌘P for **Quick Open**. Type part of a name to see up to 60 distinct matches from favorites, open tabs and the active pane’s visible items. Press Return to open the first match. Press ⌘? for the built-in guide and shortcut reference.
+
 Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a save fails, the editor stays open with your draft. Copy your changes before closing the editor to resolve a conflict.
 
 | Shortcut | Action |
 | --- | --- |
+| ⌘? | Cairn Help |
 | ⌘, | Settings and interface language |
 | ⌘T / ⌘W | New tab / close tab |
 | ⌘↑ / ⌘↓ | Enclosing folder / open |
@@ -105,7 +108,7 @@ CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
 - `Storage.swift` handles paths, local files and system tools.
 - `Browser.swift` manages panes, tabs and the transfer queue.
 - `Sync.swift` implements search and synchronization.
-- `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift` and `Inspection.swift` define the interface.
+- `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift`, `Inspection.swift` and `HelpGuide.swift` define the interface.
 - `Localization.swift` loads the language catalogs in `Sources/Cairn/Localization`.
 - `Tests/CairnTests` covers file operations, navigation, translations and optional interface tests.
 

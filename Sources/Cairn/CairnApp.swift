@@ -197,6 +197,9 @@ struct Shortcuts: Commands {
             Button(tr("menu.trash")) { app.trash = app.selected.map(\.place) }
                 .keyboardShortcut(.delete).disabled(app.selected.isEmpty || app.active.current.remote != nil)
         }
+        CommandGroup(replacing:.help) {
+            Button(tr("dialog.help")) { app.show(.help) }.keyboardShortcut("?")
+        }
     }
 }
 @MainActor func terminal(_ place: Place) {

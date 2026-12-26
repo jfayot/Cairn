@@ -226,7 +226,7 @@ enum PresetFavorites {
 }
 
 enum Dialog: String, Identifiable {
-    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, commit, tag, edit
+    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, commit, tag, edit, help
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -245,6 +245,7 @@ enum Dialog: String, Identifiable {
         case .commit: tr("dialog.commit")
         case .tag: tr("dialog.tags")
         case .edit: tr("dialog.edit")
+        case .help: tr("dialog.help")
         }
     }
 }

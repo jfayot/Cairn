@@ -169,6 +169,45 @@
 "dialog.commit" = "Create Git Commit";
 "dialog.tags" = "Finder Tags";
 "dialog.edit" = "Edit Text";
+"dialog.help" = "Help";
+
+/* Help guide */
+"guide.title" = "Cairn Help";
+"guide.intro" = "Press ⌘? to reopen this guide.";
+"guide.topics" = "User Guide";
+"guide.shortcuts" = "Keyboard Shortcuts";
+"guide.related" = "Related Commands";
+"guide.menuOnly" = "Menu only";
+"guide.file" = "File";
+"guide.browse" = "Browsing Files";
+"guide.active" = "Active pane";
+"guide.browseText" = "Click a pane to activate it. Its tab bar changes color. Folders you select in the sidebar open in this pane.";
+"guide.viewText" = "Choose List, Grid or Columns in the toolbar. Each pane can use a different view.";
+"guide.layoutText" = "Use Layout to show one pane or arrange two side by side or vertically. Turn on Linked Navigation to open matching folders in both panes at once.";
+"guide.tabs" = "Tabs and Workspaces";
+"guide.tabsHeading" = "Tabs";
+"guide.tabsText" = "Click + in the tab bar to open the current folder in a new tab. Each tab keeps its own browsing history.";
+"guide.workspaceText" = "Under Workspaces in the sidebar, click Save to keep the tabs and view settings for both panes. Click the workspace name to restore it.";
+"guide.quickText" = "Type part of a name to jump to a favorite, an open tab or an item in the current folder.";
+"guide.search" = "Filter and Search";
+"guide.filterText" = "Type in the filter at the bottom of a pane to narrow the list by name or tag. Clear the filter to show everything again.";
+"guide.searchText" = "Choose Search in the toolbar to find items by name, extension or tag in this folder and its subfolders. Cairn shows up to 5,000 results.";
+"guide.contents" = "File contents";
+"guide.contentsText" = "To find a phrase inside files, select the text search option. Cairn checks local UTF-8 text files smaller than 4 MB.";
+"guide.sync" = "Comparing and Syncing";
+"guide.syncText" = "Open a folder in each pane and click Compare to check names, sizes and modification dates. To compare text, select one file in each pane and choose Operations → Compare Files.";
+"guide.direction" = "Sync direction";
+"guide.directionText" = "Check the direction and selected items. By default, sync adds only missing items. It copies whole folders, including hidden files, and never deletes files.";
+"guide.backups" = "Backups";
+"guide.backupsText" = "Select a newer local file to replace an older one. Cairn keeps a hidden backup beside the file and records its path in Inspector → Log.";
+"guide.connect" = "Connections";
+"guide.connectText" = "Mounted drives appear in the sidebar. To mount a network volume, choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. macOS asks for credentials.";
+"guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose the saved profile in Connect.";
+"guide.remoteText" = "Opening a remote file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text.";
+"guide.git" = "Git and Terminal";
+"guide.gitText" = "Open a local repository. Turn on Show Git status in Settings to see changes beside file names.";
+"guide.commitText" = "Select files and choose Git → Stage Selection. Commit includes all staged changes. Use Push to publish them or Pull to fast-forward your branch.";
+"guide.terminalText" = "Click Terminal in the toolbar to open a shell in the active local folder.";
 
 /* Search */
 "search.contents" = "Search inside local UTF-8 text files smaller than 4 MB";
