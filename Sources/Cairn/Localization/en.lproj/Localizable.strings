@@ -433,3 +433,14 @@
 "guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and rclone transfers are excluded.";
 "guide.transferHistory" = "A failure leaves the remaining queue intact. Resolve the problem, then click Retry to start that item again. Check the destination first for partial remote folders. Cairn remembers the last 200 results and paths on this Mac. Clear them in the options menu.";
 "transfer.skipped" = "Some items may have been skipped because they already exist. Check both locations before retrying.";
+
+/* OpenSSH and SFTP */
+"ssh.invalid" = "Enter an SFTP address such as sftp://user@host:2222/path or sftp://alias. Omit passwords.";
+"ssh.closed" = "The SSH connection closed. Check the host, key and SFTP service.";
+"ssh.timeout" = "The SSH server did not respond in time.";
+"ssh.protocol" = "Invalid or unsupported SFTP response. This connection requires SFTP version 3 and UTF-8 filenames.";
+"ssh.status" = "SFTP error {code} — {message}";
+"ssh.folder" = "Choose a remote folder to open.";
+"ssh.localEdit" = "Download the SSH file before editing it.";
+"ssh.mixed" = "To copy between SSH and an rclone profile, copy to a local folder first.";
+"ssh.special" = "SFTP transfers cannot follow links or copy special files such as “{name}”.";

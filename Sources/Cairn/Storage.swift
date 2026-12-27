@@ -66,8 +66,8 @@ struct Place: Hashable, Codable, Identifiable {
         self.path = "/" + parts.joined(separator:"/")
         self.remote = remote
     }
-    var id: String { (remote.map { $0 + ":" } ?? "") + path }
-    var title: String { path == "/" ? remote ?? "Macintosh HD" : (path as NSString).lastPathComponent }
+    var id: String { (remote.map { isSSH ? $0 : $0 + ":" } ?? "") + path }
+    var title: String { path == "/" ? serverName : (path as NSString).lastPathComponent }
     var url: URL? { remote == nil ? URL(fileURLWithPath: path) : nil }
     var parent: Place { path == "/" ? self : Place((path as NSString).deletingLastPathComponent, on: remote) }
     func child(_ name: String) -> Place { Place((path as NSString).appendingPathComponent(name), on: remote) }
@@ -119,6 +119,7 @@ struct Entry: Identifiable, Hashable {
     var git = ""
     var link = false
     var package = false
+    var sshAttributes: SFTPAttributes?
     var isDirectory: Bool { folder || package }
     var id: String { place.id }
     var name: String { place.title }
@@ -295,6 +296,10 @@ enum Storage {
 
     // Listing a branch should not fetch tags, file sizes or Git status for every file.
     static func folders(_ root: Place, hidden: Bool) throws -> [Place] {
+        if root.isSSH {
+            return try list(root,hidden:hidden).filter { $0.folder && !$0.link }
+                .map(\.place).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
         guard let url = root.url else { return [] }
         let keys: Set<URLResourceKey> = [.isDirectoryKey,.isPackageKey,.isSymbolicLinkKey]
         let urls = try fm.contentsOfDirectory(at:directoryURL(url),includingPropertiesForKeys:Array(keys),
@@ -323,6 +328,9 @@ enum Storage {
         let ModTime: String?
     }
     static func list(_ root: Place, hidden: Bool, git: Bool = false, control: TransferControl? = nil) throws -> [Entry] {
+        if root.isSSH, let endpoint = root.remote {
+            return try SSHConnections.shared.use(endpoint) { try $0.list(root,hidden:hidden) }
+        }
         guard let url = root.url else {
             let rows = try JSONDecoder().decode([RemoteRow].self, from: Tool.cloud("lsjson", [root.id],control:control))
             guard Set(rows.map(\.Name)).count == rows.count else { throw Problem(tr("error.duplicates")) }
@@ -350,13 +358,22 @@ enum Storage {
     }
     static func exists(_ item: Place, control: TransferControl? = nil) throws -> Bool {
         if let u = item.url { return fm.fileExists(atPath: u.path) || (try? fm.destinationOfSymbolicLink(atPath: u.path)) != nil }
+        if item.isSSH, let endpoint = item.remote {
+            return try SSHConnections.shared.use(endpoint) { try $0.stat(item.path) != nil }
+        }
         return try list(item.parent, hidden: true,control:control).contains { $0.name == item.title }
     }
     static func mkdir(_ item: Place) throws {
         if let url = item.url { try fm.createDirectory(at: url, withIntermediateDirectories: false) }
-        else { _ = try Tool.cloud("mkdir", [item.id]) }
+        else if item.isSSH, let endpoint = item.remote {
+            try SSHConnections.shared.use(endpoint,readOnly:false) { try $0.mkdir(item.path) }
+        } else { _ = try Tool.cloud("mkdir", [item.id]) }
     }
     static func transfer(_ source: Place, to dest: Place, moving: Bool = false) throws {
+        if source.isSSH || dest.isSSH {
+            try TransferEngine.run(Transfer(source,dest,moving:moving),TransferControl())
+            return
+        }
         guard !source.contains(dest) else { throw Problem(tr("error.destination")) }
         guard try !exists(dest) else { throw Problem(tr("error.exists",["name":dest.title])) }
         if let from = source.url, let to = dest.url {
@@ -384,6 +401,7 @@ enum Storage {
         return target
     }
     static func saveText(_ bytes: Data, to item: Place, original: Data) throws {
+        guard !item.isSSH else { throw Problem(tr("ssh.localEdit")) }
         let local = try localCopy(item)
         guard try Data(contentsOf:local) == original else { throw Problem(tr("error.editChanged")) }
         try bytes.write(to:local,options:.atomic)

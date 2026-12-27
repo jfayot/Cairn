@@ -102,6 +102,10 @@ enum TransferEngine {
         let source = item.source, destination = item.destination
         guard !source.contains(destination) else { throw Problem(tr("error.destination")) }
         guard !item.moving || source.remote == destination.remote else { throw Problem(tr("error.crossMove")) }
+        if source.isSSH || destination.isSSH {
+            try SFTPTransfer.run(item,control)
+            return
+        }
         guard try !Storage.exists(destination, control:control) else {
             throw Problem(tr("error.exists",["name":destination.title]))
         }

@@ -433,3 +433,14 @@
 "guide.transferChecks" = "Dans le menu des options, activez la vérification SHA-256 des nouvelles copies locales, y compris sur les partages montés. Cairn contrôle le contenu des fichiers avant de publier la copie à destination. Les déplacements et les transferts rclone sont exclus.";
 "guide.transferHistory" = "Un échec n’interrompt pas la file. Corrigez le problème puis cliquez sur Réessayer pour relancer cet élément. Vérifiez d’abord si un dossier distant a été partiellement copié. Cairn conserve les 200 derniers résultats et chemins sur ce Mac. Effacez-les dans le menu des options.";
 "transfer.skipped" = "Certains éléments ont pu être ignorés car ils existent déjà. Vérifiez les deux emplacements avant de réessayer.";
+
+/* OpenSSH et SFTP */
+"ssh.invalid" = "Saisissez une adresse SFTP comme sftp://utilisateur@hôte:2222/chemin ou sftp://alias, sans mot de passe.";
+"ssh.closed" = "Connexion SSH fermée. Vérifiez l’hôte, la clé et le service SFTP.";
+"ssh.timeout" = "Le serveur SSH n’a pas répondu à temps.";
+"ssh.protocol" = "Réponse SFTP invalide ou incompatible. Utilisez SFTP version 3 et des noms de fichiers UTF-8.";
+"ssh.status" = "Erreur SFTP {code} — {message}";
+"ssh.folder" = "Choisissez un dossier distant à ouvrir.";
+"ssh.localEdit" = "Téléchargez le fichier SSH avant de le modifier.";
+"ssh.mixed" = "Pour copier entre SSH et un profil rclone, passez par un dossier local.";
+"ssh.special" = "Les transferts SFTP ne peuvent pas suivre les liens ni copier les fichiers spéciaux comme « {name} ».";
