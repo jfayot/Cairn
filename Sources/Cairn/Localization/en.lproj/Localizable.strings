@@ -401,3 +401,8 @@
 "terminal.inaccessible" = "Cannot enter {path}";
 "terminal.unavailable" = "Directory sync unavailable";
 "guide.integratedTerminal" = "Expand Terminal at the bottom of the window and drag its top edge to resize it. Folding keeps zsh running. Under Follow, choose the active tab or pin a tab from either pane. The shell follows local folders at the next empty prompt. A manual cd leaves the browser unchanged. Closing a pinned tab turns sync off.";
+
+/* Transfers */
+"transfer.space" = "This copy needs {required}. The destination has {free} available.";
+"transfer.unsupported" = "Cannot copy the special file “{name}”.";
+"transfer.mismatch" = "Verification failed for “{name}”. The copy was discarded.";

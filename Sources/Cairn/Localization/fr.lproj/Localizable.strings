@@ -401,3 +401,8 @@
 "terminal.inaccessible" = "Accès impossible à {path}";
 "terminal.unavailable" = "Suivi du dossier indisponible";
 "guide.integratedTerminal" = "Dépliez le terminal en bas de la fenêtre et faites glisser son bord supérieur pour le redimensionner. Une fois replié, zsh reste actif. Dans Suivre, choisissez l’onglet actif ou épinglez un onglet de l’un des volets. Le terminal rejoint le dossier local à la prochaine invite vide. La commande cd ne modifie pas les volets. Fermer l’onglet épinglé désactive le suivi.";
+
+/* Transferts */
+"transfer.space" = "Cette copie nécessite {required}. Il reste {free} sur le volume de destination.";
+"transfer.unsupported" = "Impossible de copier le fichier spécial « {name} ».";
+"transfer.mismatch" = "Échec de la vérification de « {name} ». La copie a été supprimée.";

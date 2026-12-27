@@ -135,7 +135,7 @@ func formatBytes(_ value: Int64) -> String {
 }
 
 enum Tool {
-    // Only browsing tasks own a cancellable child process. Transfers run independently.
+    // Browsing has a separate lifetime from the transfer queue.
     @TaskLocal private static var browsingProcess: OSAllocatedUnfairLock<Process?>?
 
     static func browse<T: Sendable>(_ operation: @escaping @Sendable () throws -> T) async throws -> T {
@@ -154,7 +154,8 @@ enum Tool {
 
     @discardableResult
     static func run(_ path: String, _ args: [String], at cwd: URL? = nil, input: Data? = nil,
-                    allowed: Set<Int32> = [0], outputLimit: Int? = nil) throws -> Data {
+                    allowed: Set<Int32> = [0], outputLimit: Int? = nil,
+                    control: TransferControl? = nil, stats: Bool = false) throws -> Data {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
@@ -173,14 +174,21 @@ enum Tool {
         try Data().write(to: err)
         let log = try FileHandle(forWritingTo: err)
         defer { try? log.close() }
-        p.standardError = log
+        if stats {
+            // Drain the rclone JSON stream continuously, without buffering a long transfer's log.
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = out
+        } else { p.standardError = log }
         if let input {
             let file = tmp.appendingPathComponent("stdin")
             try input.write(to: file)
             p.standardInput = try FileHandle(forReadingFrom: file)
         }
         if browsingProcess != nil { try Task.checkCancellation() }
+        try control?.checkpoint()
         try p.run()
+        control?.attach(p)
+        defer { control?.attach(nil) }
         browsingProcess?.withLock { current in
             if Task.isCancelled {
                 if p.isRunning { p.terminate() }
@@ -190,7 +198,15 @@ enum Tool {
         // A preview can stop at the limit without buffering the rest of a large patch.
         let reader = out.fileHandleForReading
         var data = Data()
-        if let outputLimit {
+        var diagnostics = RemoteStatistics()
+        if stats {
+            while true {
+                let chunk = reader.availableData
+                if chunk.isEmpty { break }
+                diagnostics.consume(chunk,control:control)
+            }
+            diagnostics.consume(Data([10]),control:control)
+        } else if let outputLimit {
             while data.count < outputLimit {
                 let chunk = reader.readData(ofLength:min(65536,outputLimit - data.count))
                 if chunk.isEmpty { break }
@@ -204,7 +220,9 @@ enum Tool {
         }
         p.waitUntilExit()
         if browsingProcess != nil { try Task.checkCancellation() }
+        if p.terminationStatus != 0 || !stats { try control?.checkpoint() }
         guard limited || allowed.contains(p.terminationStatus) else {
+            if let message = diagnostics.error { throw Problem(message) }
             let msg = String(decoding: (try Data(contentsOf: err)).suffix(2400), as: UTF8.self)
             throw Problem(msg.isEmpty ? tr("error.exit",["path":path,"code":String(p.terminationStatus)]) : msg)
         }
@@ -214,11 +232,12 @@ enum Tool {
     static var rclone: String? {
         ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"].first { fm.isExecutableFile(atPath: $0) }
     }
-    static func cloud(_ cmd: String, _ args: [String], flags: [String] = []) throws -> Data {
+    static func cloud(_ cmd: String, _ args: [String], flags: [String] = [],
+                      control: TransferControl? = nil, stats: Bool = false) throws -> Data {
         guard let rclone else { throw Problem(tr("error.rclone")) }
         return try run(rclone, [cmd, "--ask-password=false", "--retries=1", "--contimeout=12s",
                                 "--sftp-known-hosts-file", home.appendingPathComponent(".ssh/known_hosts").path,
-                                ] + flags + ["--"] + args)
+                                ] + flags + ["--"] + args,control:control,stats:stats)
     }
 
     static func remotes() throws -> [String] {
@@ -302,9 +321,9 @@ enum Storage {
         let Size: Int64
         let ModTime: String?
     }
-    static func list(_ root: Place, hidden: Bool, git: Bool = false) throws -> [Entry] {
+    static func list(_ root: Place, hidden: Bool, git: Bool = false, control: TransferControl? = nil) throws -> [Entry] {
         guard let url = root.url else {
-            let rows = try JSONDecoder().decode([RemoteRow].self, from: Tool.cloud("lsjson", [root.id]))
+            let rows = try JSONDecoder().decode([RemoteRow].self, from: Tool.cloud("lsjson", [root.id],control:control))
             guard Set(rows.map(\.Name)).count == rows.count else { throw Problem(tr("error.duplicates")) }
             let iso = ISO8601DateFormatter(), fractional = ISO8601DateFormatter()
             fractional.formatOptions.insert(.withFractionalSeconds)
@@ -328,9 +347,9 @@ enum Storage {
                          tags: v.tagNames ?? [], git: status[u.lastPathComponent] ?? "", link: link, package:package)
         }
     }
-    static func exists(_ item: Place) throws -> Bool {
+    static func exists(_ item: Place, control: TransferControl? = nil) throws -> Bool {
         if let u = item.url { return fm.fileExists(atPath: u.path) || (try? fm.destinationOfSymbolicLink(atPath: u.path)) != nil }
-        return try list(item.parent, hidden: true).contains { $0.name == item.title }
+        return try list(item.parent, hidden: true,control:control).contains { $0.name == item.title }
     }
     static func mkdir(_ item: Place) throws {
         if let url = item.url { try fm.createDirectory(at: url, withIntermediateDirectories: false) }
