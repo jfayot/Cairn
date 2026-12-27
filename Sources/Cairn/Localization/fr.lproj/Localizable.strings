@@ -95,6 +95,31 @@
 "git.commit" = "Commit…";
 "git.pull" = "Pull (avance rapide)";
 "git.push" = "Push";
+"git.status" = "État et modifications…";
+"git.diff" = "Diff Git…";
+"git.fetch" = "Fetch";
+"git.pullShort" = "Pull";
+"git.staged" = "Indexés";
+"git.unstaged" = "Non indexés";
+"git.untracked" = "Non suivis";
+"git.conflicts" = "Conflits";
+"git.stageShort" = "Indexer";
+"git.unstageShort" = "Désindexer";
+"git.unstage" = "Désindexer la sélection";
+"git.stageAll" = "Tout indexer";
+"git.unstageAll" = "Tout désindexer";
+"git.all" = "Actions sur tout le dépôt";
+"git.clean" = "Aucune modification dans le dépôt";
+"git.noMatches" = "Aucun fichier correspondant";
+"git.select" = "Sélectionnez un fichier pour voir les modifications";
+"git.unchanged" = "Aucune modification Git pour {file}";
+"git.tracking" = "{ahead} en avance, {behind} en retard";
+"git.count" = "Fichiers indexés · {count}";
+"git.commitButton" = "Commit";
+"git.resolve" = "Résolvez les conflits avant le commit.";
+"git.truncated" = "Aperçu limité aux 2 premiers Mo.";
+"git.noPreview" = "Aucune modification de texte à afficher.";
+"git.invalidStatus" = "Impossible de lire l’état du dépôt Git.";
 "git.title" = "Git";
 
 /* Alert */
@@ -218,8 +243,8 @@
 "guide.profilesText" = "Pour SFTP, FTP(S) ou le stockage en ligne, lancez rclone config dans Terminal. Choisissez le profil dans Connexion. Déconnecter ce profil dans Emplacements ramène ses onglets au dossier de départ et conserve le profil.";
 "guide.remoteText" = "L’ouverture d’un fichier distant crée une copie temporaire. Pour enregistrer les modifications sur le serveur, faites un clic droit sur le fichier et choisissez Modifier le texte.";
 "guide.git" = "Git et Terminal";
-"guide.gitText" = "Ouvrez un dépôt local. Cochez Afficher les statuts Git dans les réglages pour repérer les modifications à côté des noms de fichiers.";
-"guide.commitText" = "Sélectionnez des fichiers puis choisissez Git → Indexer la sélection. Le commit inclut toutes les modifications indexées. Utilisez Push pour publier vos commits ou Pull pour mettre à jour la branche locale en avance rapide.";
+"guide.gitText" = "Choisissez Git → État et modifications pour examiner tout le dépôt local. Sélectionnez un fichier pour voir ses différences ou faites un clic secondaire sur un fichier dans un volet et choisissez Diff Git. Le réglage Afficher les statuts Git contrôle les indicateurs des fichiers.";
+"guide.commitText" = "Indexez ou désindexez les fichiers sélectionnés. Un fichier modifié après indexation figure dans les deux listes. Saisissez un message et appuyez sur ⌘↩ pour valider tous les changements indexés. Fetch actualise les compteurs, Pull effectue une avance rapide et Push publie les commits.";
 "guide.terminalText" = "Cliquez sur l’icône de Terminal dans la barre d’outils pour ouvrir un terminal dans le dossier local actif.";
 
 /* Search */

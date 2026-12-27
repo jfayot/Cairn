@@ -110,7 +110,7 @@ import SwiftUI
     model.left.task?.cancel()
 }
 
-@MainActor private func tables(in view: NSView) -> [NSTableView] {
+@MainActor func tables(in view: NSView) -> [NSTableView] {
     if let table = view as? NSTableView { return [table] }
     return view.subviews.flatMap { tables(in:$0) }
 }

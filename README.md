@@ -18,7 +18,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
 - **[Connect to remote storage](#connections)** through mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
 - **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Keep a shell running while you browse and optionally follow a tab’s folder.
-- **Use Git** from the active local folder. View Git status, stage files, commit, pull with fast-forward only and push.
+- **Use Git** from the active local folder. Review changes and diffs, stage or unstage files, commit, fetch, pull and push.
 - **Customize the interface** in Settings: English or French menus and tooltips, light, dark or system appearance, icon and row density, the default view for new panes, session restore or startup folders, and sidebar favorites — hide the preset folders you don’t use or remove saved ones. The window layout (panes, sidebar, inspector) is remembered between launches.
 
 ## Getting started
@@ -65,6 +65,7 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘⌥C / ⌘⌥V | Copy / paste local files |
 | ⌘⇧R | Rename, with a preview for multiple items |
 | ⌘⇧S | Compare folder trees |
+| ⌥⌘G / ⌘↩ | Git Status & Changes / commit staged changes in the Git sheet |
 | ⌘⇧. | Toggle hidden files |
 | ⌘F / ⌘R | Search subfolders / refresh |
 | Space in a list / ⌘I | Quick Look / inspector |
@@ -72,6 +73,15 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘⇧T | Open Terminal.app in the local folder |
 | ⌘D | Add or remove a favorite |
 | ⌘⌫ | Move to Trash after confirmation |
+
+## Git
+
+Open a local repository or any folder inside it and choose **Git → Status & Changes…** (⌥⌘G). The sheet shows the whole repository, even when **Show Git status** is off in Settings. Right-click a file and choose **Git Diff…** to jump to its changes.
+
+- Select a file to see its unified diff. **Staged** compares the index with the last commit. **Unstaged** compares the working copy with the index. A file edited after staging can appear in both groups. New files appear under **Untracked**.
+- Filter by path, then use ⌘-click or Shift-click to select multiple files. **Stage** and **Unstage** act on whole files and keep working copies intact. The **…** menu applies to the whole repository, including files hidden by the filter.
+- Enter a commit message and press ⌘↩ to commit **all staged changes**, regardless of selection. Resolve merge conflicts outside the sheet before committing.
+- **Fetch** updates remote references and the ahead/behind counts. **Pull** accepts fast-forward updates only. **Push** uses your Git configuration. Use the refresh button after making changes outside Cairn.
 
 ## Integrated terminal
 
@@ -136,6 +146,7 @@ Optional interface tests require a graphical macOS session. The snapshot test re
 
 ```sh
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
+CAIRN_GIT_SNAPSHOT="$PWD/.build/git-sheet.png" ./swift-local test --filter gitSheetSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
 CAIRN_CLICKS=1 ./swift-local test --filter treeClicks
 CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
@@ -144,6 +155,7 @@ CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
+- `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
 - `Browser.swift` manages panes, tabs and the transfer queue. `FolderTree.swift` manages the sidebar tree.
 - `Terminal.swift` hosts SwiftTerm. `ShellIntegration.swift` connects the browser to the zsh line editor over a private Unix socket without editing user startup files.
 - `Sync.swift` implements search and synchronization.
@@ -153,7 +165,7 @@ The optional unmount test creates a temporary 16 MB disk image, mounts it, unmou
 
 ## Current limitations
 
-ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Transfer progress counts items, without live throughput or byte-level resume. Git uses the local system executable. Stage, commit, pull and push run only when requested. A commit includes the repository’s entire staging area.
+ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Transfer progress counts items, without live throughput or byte-level resume. Git uses the local system executable. Git previews show up to 2 MB of patch output. Repository changes and network actions run only when requested. Configure credentials for noninteractive use.
 
 Custom themes, iCloud sync for favorites, user scripts, app removal, customizable shortcuts, default file browser integration and automatic upload of remote edits made in external editors are not yet available.
 

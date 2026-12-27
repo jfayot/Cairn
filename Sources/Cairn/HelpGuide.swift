@@ -121,6 +121,7 @@ struct HelpGuide: View {
         let newTab = ("⌘T",tr("menu.newTab")), closeTab = ("⌘W",tr("menu.closeTab"))
         let connect = ("⌘K",tr("menu.connect")), search = ("⌘F",tr("menu.search"))
         let quick = ("⌘P",tr("menu.quickOpen")), parent = ("⌘↑",tr("menu.parent")), open = ("⌘↓",tr("menu.open"))
+        let git = ("⌥⌘G",tr("git.status"))
         let integrated = ("⌃`",tr("terminal.toggle"))
         let switchPane = ("⌃P",tr("menu.switchPane")), terminal = ("⇧⌘T",tr("menu.terminal"))
         let files = ("",tr("menu.compareFiles")), folders = ("⇧⌘S",tr("menu.compareFolders"))
@@ -130,14 +131,14 @@ struct HelpGuide: View {
         case .search: return [search]
         case .sync: return [files,folders]
         case .connect: return [connect]
-        case .git: return [integrated,terminal]
+        case .git: return [git,("⌘↩",tr("git.commitButton")),integrated,terminal]
         case .file:
             return [newTab,closeTab,("⇧⌘N",tr("menu.newFolder")),("⌘N",tr("menu.newFile")),connect,search]
         case .navigation:
             return [quick,parent,open,("⇧⌘G",tr("menu.goTo")),("⌘R",tr("menu.refresh")),("⇧⌘.",tr("menu.hidden")),
                     switchPane,("⌘I",tr("menu.inspector")),("⌘D",tr("menu.favorite")),integrated,terminal] + treeKeys
         case .operations:
-            return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),files,folders,
+            return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),git,files,folders,
                     ("⌥⌘C",tr("menu.copyFiles")),("⌥⌘V",tr("menu.pasteFiles")),("⇧⌘R",tr("menu.rename")),("⌘⌫",tr("menu.trash"))]
         }
     }

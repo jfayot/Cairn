@@ -15,7 +15,10 @@ struct DialogView: View {
     @FocusState private var focus: Bool
     var body: some View {
         if type == .help { HelpGuide() }
-        else { form }
+        else if type == .gitStatus || type == .gitDiff || type == .commit {
+            GitSheet(folder:app.active.current, file:type == .gitDiff ? app.editing?.place : nil,
+                     focusCommit:type == .commit)
+        } else { form }
     }
     private var form: some View {
         @Bindable var app = app
@@ -36,7 +39,6 @@ struct DialogView: View {
                     }
                     if type == .connect { connections }
                     if type == .tag { Text(tr("tags.hint")) }
-                    if type == .commit { Text(tr("commit.hint")) }
                 }
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange).textSelection(.enabled).lineLimit(5) }
                 HStack {
@@ -58,7 +60,6 @@ struct DialogView: View {
         case .connect: return tr("hint.server")
         case .path: return "~/Documents"
         case .search: return tr("hint.search")
-        case .commit: return tr("hint.commit")
         case .tag: return tr("hint.tags")
         default: return tr("pane.name")
         }
@@ -141,7 +142,6 @@ struct DialogView: View {
                 for (src,dest) in pairs { try Storage.transfer(src,to:dest,moving:true) }
             }
         case .search: pane.refresh(query:value,content:content)
-        case .commit: app.git(["commit","-m",value])
         case .connect:
             if let url = URL(string:value), ["smb","afp","https","http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil, url.password == nil {
                 app.work(tr("log.mount"),refreshAfter:false,{
@@ -173,7 +173,7 @@ struct DialogView: View {
                 try Storage.saveText(bytes,to:file.place,original:original)
             }) { app.dialog = nil }
             return
-        case .compare,.diff,.archive,.quick,.help: break
+        case .compare,.diff,.archive,.quick,.help,.gitStatus,.gitDiff,.commit: break
         }
         app.dialog = nil
     }

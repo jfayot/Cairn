@@ -153,7 +153,8 @@ enum Tool {
     }
 
     @discardableResult
-    static func run(_ path: String, _ args: [String], at cwd: URL? = nil, input: Data? = nil, allowed: Set<Int32> = [0]) throws -> Data {
+    static func run(_ path: String, _ args: [String], at cwd: URL? = nil, input: Data? = nil,
+                    allowed: Set<Int32> = [0], outputLimit: Int? = nil) throws -> Data {
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
@@ -186,10 +187,24 @@ enum Tool {
             } else { current = p }
         }
         defer { browsingProcess?.withLock { $0 = nil } }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        // A preview can stop at the limit without buffering the rest of a large patch.
+        let reader = out.fileHandleForReading
+        var data = Data()
+        if let outputLimit {
+            while data.count < outputLimit {
+                let chunk = reader.readData(ofLength:min(65536,outputLimit - data.count))
+                if chunk.isEmpty { break }
+                data.append(chunk)
+            }
+        } else { data = reader.readDataToEndOfFile() }
+        let limited = data.count == outputLimit
+        if limited {
+            reader.closeFile()
+            if p.isRunning { p.terminate() }
+        }
         p.waitUntilExit()
         if browsingProcess != nil { try Task.checkCancellation() }
-        guard allowed.contains(p.terminationStatus) else {
+        guard limited || allowed.contains(p.terminationStatus) else {
             let msg = String(decoding: (try Data(contentsOf: err)).suffix(2400), as: UTF8.self)
             throw Problem(msg.isEmpty ? tr("error.exit",["path":path,"code":String(p.terminationStatus)]) : msg)
         }
@@ -221,8 +236,7 @@ enum Tool {
     }
 
     static func stage(_ paths: [String], at folder: URL) throws {
-        guard !paths.isEmpty else { return }
-        try run("/usr/bin/git",["--literal-pathspecs","add","--"] + paths,at:folder)
+        try GitRepository.updateIndex(paths,stage:true,at:folder)
     }
 
     static func gitStatus(_ folder: URL) -> [String:String] {

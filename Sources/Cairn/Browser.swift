@@ -240,7 +240,7 @@ enum PresetFavorites {
 }
 
 enum Dialog: String, Identifiable {
-    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, commit, tag, edit, help
+    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, gitStatus, gitDiff, commit, tag, edit, help
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -256,6 +256,8 @@ enum Dialog: String, Identifiable {
         case .quick: tr("dialog.quick")
         case .archive: tr("dialog.archive")
         case .diff: tr("dialog.diff")
+        case .gitStatus: tr("git.status")
+        case .gitDiff: tr("git.diff")
         case .commit: tr("dialog.commit")
         case .tag: tr("dialog.tags")
         case .edit: tr("dialog.edit")
@@ -551,8 +553,18 @@ struct Job: Identifiable {
             }
         }
     }
-    func git(_ args: [String]) {
-        guard let u = active.current.url else { return }
-        work("Git " + (args.first ?? "")) { _ = try Tool.run("/usr/bin/git",args,at:u) }
+    private(set) var gitOperation: String?
+    func git(_ action: GitRepository.Action, at folder: URL, completion: ((String?) -> Void)? = nil) {
+        guard gitOperation == nil else { return }
+        gitOperation = action.title
+        work("Git " + action.title, onFailure: { message in
+            self.gitOperation = nil
+            if let completion { completion(message) } else { self.error = message }
+        }, {
+            try GitRepository(at:folder).perform(action)
+        }) {
+            self.gitOperation = nil
+            completion?(nil)
+        }
     }
 }

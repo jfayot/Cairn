@@ -192,6 +192,9 @@ struct Shortcuts: Commands {
         CommandMenu(tr("menu.operations")) {
             Button(tr("menu.copyToOther")) { app.send(false) }.keyboardShortcut("c",modifiers:[.command,.shift]).disabled(!app.dual)
             Button(tr("menu.moveToOther")) { app.send(true) }.keyboardShortcut("m",modifiers:[.command,.shift]).disabled(!app.dual)
+            Button(tr("git.status")) { app.show(.gitStatus) }
+                .keyboardShortcut("g",modifiers:[.command,.option])
+                .disabled(app.active.current.remote != nil || app.dialog != nil || app.gitOperation != nil)
             Button(tr("menu.compareFiles")) { app.show(.diff) }.disabled(!app.dual || app.left.chosen.count != 1 || app.right.chosen.count != 1)
             Button(tr("menu.compareFolders")) { app.show(.compare) }.keyboardShortcut("s",modifiers:[.command,.shift]).disabled(!app.dual)
             Divider()
@@ -296,17 +299,22 @@ struct MainView: View {
             Button { terminal(pane.current) } label: { Label(tr("menu.terminal"),systemImage:"terminal") }
                 .disabled(pane.current.remote != nil).help(tr("help.terminal"))
             Menu {
-                Button(tr("git.refresh")) { pane.refresh() }
-                Button(tr("git.stage")) {
-                    guard let folder = pane.current.url else { return }
-                    let paths = app.selected.map(\.id)
-                    app.work("Git add") { try Tool.stage(paths,at:folder) }
-                }.disabled(pane.selection.isEmpty)
-                Button(tr("git.commit")) { app.show(.commit) }
-                Button(tr("git.pull")) { app.git(["pull","--ff-only"]) }
-                Button(tr("git.push")) { app.git(["push"]) }
+                if let folder = pane.current.url {
+                    Button(tr("git.status")) { app.show(.gitStatus) }
+                    Button(tr("git.diff")) { app.show(.gitDiff) }
+                        .disabled(app.selected.count != 1 || app.selected.first?.folder != false)
+                    Button(tr("git.refresh")) { pane.refresh() }
+                    Divider()
+                    Button(tr("git.stage")) { app.git(.stage(app.selected.map(\.id)),at:folder) }
+                        .disabled(pane.selection.isEmpty)
+                    Button(tr("git.commit")) { app.show(.commit) }
+                    Divider()
+                    Button(tr("git.fetch")) { app.git(.fetch,at:folder) }
+                    Button(tr("git.pull")) { app.git(.pull,at:folder) }
+                    Button(tr("git.push")) { app.git(.push,at:folder) }
+                }
             } label: { Label(tr("git.title"),systemImage:"point.3.connected.trianglepath.dotted") }
-                .disabled(pane.current.remote != nil).help(tr("help.git"))
+                .disabled(pane.current.remote != nil || app.gitOperation != nil).help(tr("help.git"))
             Button { app.show(.search) } label: { Label(tr("toolbar.search"),systemImage:"magnifyingglass") }
                 .help(tr("help.search"))
             Button { app.inspectorPage = 1; app.inspector = true } label: {

@@ -95,6 +95,31 @@
 "git.commit" = "Commit…";
 "git.pull" = "Pull (Fast-Forward Only)";
 "git.push" = "Push";
+"git.status" = "Status & Changes…";
+"git.diff" = "Git Diff…";
+"git.fetch" = "Fetch";
+"git.pullShort" = "Pull";
+"git.staged" = "Staged";
+"git.unstaged" = "Unstaged";
+"git.untracked" = "Untracked";
+"git.conflicts" = "Conflicts";
+"git.stageShort" = "Stage";
+"git.unstageShort" = "Unstage";
+"git.unstage" = "Unstage Selection";
+"git.stageAll" = "Stage All Changes";
+"git.unstageAll" = "Unstage All Changes";
+"git.all" = "Actions for the entire repository";
+"git.clean" = "Working tree clean";
+"git.noMatches" = "No matching files";
+"git.select" = "Select a file to view changes";
+"git.unchanged" = "No Git changes for {file}";
+"git.tracking" = "{ahead} ahead, {behind} behind";
+"git.count" = "Staged files · {count}";
+"git.commitButton" = "Commit";
+"git.resolve" = "Resolve conflicts before committing.";
+"git.truncated" = "Preview limited to the first 2 MB.";
+"git.noPreview" = "No text changes to preview.";
+"git.invalidStatus" = "Cairn couldn’t read the Git repository status.";
 "git.title" = "Git";
 
 /* Alert */
@@ -218,8 +243,8 @@
 "guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose a saved profile in Connect. Disconnecting it in Locations returns its tabs to Home and keeps the profile for later.";
 "guide.remoteText" = "Opening a remote file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text.";
 "guide.git" = "Git and Terminal";
-"guide.gitText" = "Open a local repository. Turn on Show Git status in Settings to see changes beside file names.";
-"guide.commitText" = "Select files and choose Git → Stage Selection. Commit includes all staged changes. Use Push to publish them or Pull to fast-forward your branch.";
+"guide.gitText" = "Choose Git → Status & Changes to review the entire local repository. Select a file to see its diff, or right-click a file in a pane and choose Git Diff. Show Git status in Settings controls file badges.";
+"guide.commitText" = "Stage or unstage selected files. A file with additional edits appears in both lists. Enter a message and press ⌘↩ to commit all staged changes. Fetch updates branch counts, Pull fast-forwards and Push publishes commits.";
 "guide.terminalText" = "Click the Terminal icon in the toolbar to open a shell in the active local folder.";
 
 /* Search */

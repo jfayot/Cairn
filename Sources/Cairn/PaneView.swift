@@ -305,6 +305,9 @@ struct FileMenu: View {
             }
             if let url = item.place.url {
                 Divider()
+                if !item.folder && ids.count == 1 {
+                    Button(tr("git.diff")) { select(); app.show(.gitDiff) }.disabled(app.gitOperation != nil)
+                }
                 Button(tr("menu.finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button(tr("menu.tags")) { select(); app.show(.tag,item.tags.joined(separator:", ")) }
                 Button(tr("menu.compress")) { select(); app.archive(extract:false) }
