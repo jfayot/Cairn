@@ -222,7 +222,7 @@ final class SFTPClient {
     }
 
     func upload(_ path: String, size: Int64, executable: Bool, control: TransferControl,
-                created: () -> Void, progress: (Int) -> Void,
+                created: () -> Void, progress: @escaping (Int) -> Void,
                 produce: (_ consume: (Data) throws -> Void) throws -> Void) throws {
         let handle = try openFile(path,write:true,executable:executable)
         created()

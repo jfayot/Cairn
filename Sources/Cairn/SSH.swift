@@ -91,7 +91,8 @@ final class SSHTransport {
     private let log: FileHandle
     private let control: TransferControl?
     private let interrupt: () throws -> Void
-    var live: Bool { child.isRunning }
+    private var interrupted = false
+    var live: Bool { !interrupted && child.isRunning }
 
     init(executable: String, arguments: [String], control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
         self.control = control
@@ -132,10 +133,16 @@ final class SSHTransport {
     }
 
     private func wait(_ fd: Int32, _ events: Int16, until deadline: TimeInterval) throws {
+        // An interrupted packet cannot safely be followed by CLOSE or
+        // REMOVE. Avoid paying a second timeout on a broken connection.
+        guard !interrupted else { throw failure() }
         var p = pollfd(fd:fd,events:events,revents:0)
         while true {
             try interrupt()
-            if ProcessInfo.processInfo.systemUptime > deadline { throw Problem(tr("ssh.timeout")) }
+            if ProcessInfo.processInfo.systemUptime > deadline {
+                interrupted = true
+                throw Problem(tr("ssh.timeout"))
+            }
             let n = Darwin.poll(&p,1,100)
             if n > 0 {
                 guard p.revents & events != 0 else { throw failure() }
@@ -143,7 +150,10 @@ final class SSHTransport {
             }
             // Let an immediately responsive peer drain pending replies and
             // remove the stage. A stalled peer must not hold up the queue.
-            if n == 0 && control?.isCancelled == true { throw CancellationError() }
+            if n == 0 && control?.isCancelled == true {
+                interrupted = true
+                throw CancellationError()
+            }
             if n < 0 && errno != EINTR { throw failure() }
         }
     }

@@ -3,12 +3,12 @@ import Testing
 @testable import Cairn
 
 @Test func sshAddressAndAliases() throws {
-    let a = try SSHAddress("sftp://dev@hercule:2222/opt/Mon%20projet")
-    #expect(a.authority == "sftp://dev@hercule:2222")
-    #expect(a.urlString == "sftp://dev@hercule:2222/opt/Mon%20projet")
+    let a = try SSHAddress("sftp://dev@buildhost:2222/opt/Mon%20projet")
+    #expect(a.authority == "sftp://dev@buildhost:2222")
+    #expect(a.urlString == "sftp://dev@buildhost:2222/opt/Mon%20projet")
     #expect(try SSHAddress("ssh://lab/a%23b%3Fc").urlString == "sftp://lab/a%23b%3Fc")
     #expect(a.path == "/opt/Mon projet")
-    #expect(a.arguments.suffix(3) == ["--","hercule","sftp"])
+    #expect(a.arguments.suffix(3) == ["--","buildhost","sftp"])
     #expect(a.arguments.contains("-oStrictHostKeyChecking=yes"))
     #expect(a.arguments.contains("-oBatchMode=yes"))
     #expect(try SSHAddress("ssh://lab").path == nil)
@@ -20,7 +20,7 @@ import Testing
         #expect(throws:Problem.self) { try SSHAddress(value) }
     }
     let file = Place("/opt/data",on:a.authority)
-    #expect(file.id == "sftp://dev@hercule:2222/opt/data")
+    #expect(file.id == "sftp://dev@buildhost:2222/opt/data")
     #expect(file.parent.isSSH && file.url == nil)
     #expect(Place("/opt",on:"lab").id == "lab:/opt")
 }
@@ -98,7 +98,6 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
         }
     }
 }
-
 
 @Test func sftpInterruptedUploadDrainsWrites() throws {
     let s = try Sandbox(); defer { s.clean() }
