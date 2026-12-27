@@ -226,6 +226,7 @@ enum Tool {
             let msg = String(decoding: (try Data(contentsOf: err)).suffix(2400), as: UTF8.self)
             throw Problem(msg.isEmpty ? tr("error.exit",["path":path,"code":String(p.terminationStatus)]) : msg)
         }
+        if diagnostics.skipped { throw Problem(tr("transfer.skipped")) }
         return data
     }
 

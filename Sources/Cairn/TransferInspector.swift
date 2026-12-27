@@ -15,6 +15,11 @@ struct TransferInspector: View {
                      manager.paused ? tr("help.resume") : tr("help.pause")) {
                     manager.pauseQueue(!manager.paused)
                 }
+                if !manager.history.isEmpty {
+                    icon(failuresOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
+                         tr("transfer.failuresOnly")) { failuresOnly.toggle() }
+                        .foregroundStyle(failuresOnly ? Color.accentColor : Color.secondary)
+                }
                 Menu {
                     Toggle(tr("transfer.verify"),isOn:$manager.verifyCopies)
                     Divider()
@@ -38,28 +43,27 @@ struct TransferInspector: View {
         Divider()
         ScrollView {
             LazyVStack(alignment:.leading,spacing:10) {
-                ForEach(manager.pending) { item in
-                    waiting(item)
-                    Divider()
+                if !failuresOnly {
+                    ForEach(manager.pending) { item in
+                        waiting(item)
+                        Divider()
+                    }
                 }
                 if !manager.history.isEmpty {
                     HStack {
                         Text(tr("transfer.history")).font(.headline)
                         Spacer()
-                        icon(failuresOnly ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
-                             tr("transfer.failuresOnly")) { failuresOnly.toggle() }
-                            .foregroundStyle(failuresOnly ? Color.accentColor : Color.secondary)
                     }
                     if failuresOnly { Text(tr("transfer.failuresOnly")).font(.caption).foregroundStyle(.secondary) }
-                    ForEach(manager.earlierFailures) { record in
-                        history(record)
-                        Divider()
-                    }
                     ForEach(manager.history) { record in
                         if !failuresOnly || record.outcome == .failed {
                             history(record)
                             Divider()
                         }
+                    }
+                    ForEach(manager.earlierFailures) { record in
+                        history(record)
+                        Divider()
                     }
                 }
             }.padding(.horizontal,12).padding(.bottom,10)
@@ -113,17 +117,17 @@ struct TransferInspector: View {
                 controls(item).disabled(manager.cancelling)
             }
             route(item)
-            if let fraction = value.fraction, value.phase != .verifying {
+            if let fraction = value.fraction {
                 ProgressView(value:fraction)
                 HStack {
-                    Text(formatBytes(value.bytes) + " / " + formatBytes(value.total))
+                    Text(formatBytes(value.processed) + " / " + formatBytes(value.expected))
                     Spacer()
                     Text(fraction.formatted(.percent.precision(.fractionLength(0))))
                 }.font(.caption).monospacedDigit()
             } else {
                 ProgressView().progressViewStyle(.linear)
             }
-            if !manager.isHeld && !manager.cancelling && speed > 0 && value.phase != .verifying {
+            if !manager.isHeld && !manager.cancelling && speed > 0 {
                 HStack {
                     Text(formatBytes(Int64(speed)) + "/s")
                     Spacer()

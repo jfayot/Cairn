@@ -432,3 +432,4 @@
 "guide.transferControls" = "Open Activity in the toolbar. Pause or cancel the current item, or move waiting items up and down. Pausing the queue lets the current transfer finish. A paused waiting item lets other items pass.";
 "guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and rclone transfers are excluded.";
 "guide.transferHistory" = "A failure leaves the remaining queue intact. Resolve the problem, then click Retry to start that item again. Check the destination first for partial remote folders. Cairn remembers the last 200 results and paths on this Mac. Clear them in the options menu.";
+"transfer.skipped" = "Some items may have been skipped because they already exist. Check both locations before retrying.";

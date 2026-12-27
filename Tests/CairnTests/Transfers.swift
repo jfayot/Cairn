@@ -13,6 +13,8 @@ import Testing
     let control = TransferControl()
     try TransferEngine.run(Transfer(root,target,verify:true),control)
     #expect(control.snapshot.bytes == 1_100_003)
+    #expect(control.snapshot.verified == 2_200_006)
+    #expect(control.snapshot.fraction == 1)
     #expect(try fm.destinationOfSymbolicLink(atPath:target.child("link").path) == "../missing")
     #expect(try Storage.exists(target.child("empty")))
     #expect(try String(contentsOf:target.child(".hidden").url!,encoding:.utf8) == "abc")
@@ -175,4 +177,55 @@ import Testing
     try await waitForTransfer { !manager.hasWork }
     #expect(manager.history.map(\.outcome) == [.cancelled,.completed])
     #expect(manager.held.isEmpty)
+}
+
+@Test func remoteOperationsAndLiveStatistics() throws {
+    typealias Remote = TransferEngine.RemoteOperation
+    #expect(Remote.directory.rawValue == "copy")
+    #expect(Remote.directory.flags.contains("--create-empty-src-dirs"))
+    #expect(!Remote.file.flags.contains("--create-empty-src-dirs"))
+    #expect(!Remote.move.flags.contains("--create-empty-src-dirs"))
+    let control = TransferControl()
+    try Tool.run("/bin/sh",["-c",#"echo '{"stats":{"bytes":256,"totalBytes":512}}' >&2"#],control:control,stats:true)
+    #expect(control.snapshot.fraction == 0.5)
+    do {
+        try Tool.run("/bin/sh",["-c",#"echo '{"level":"error","msg":"server offline"}' >&2; exit 1"#],
+                     control:control,stats:true)
+        Issue.record("Expected failure")
+    } catch let error as Problem {
+        #expect(error.errorDescription == "server offline")
+    }
+}
+
+@Test func remoteCollisionAndServerRename() {
+    var parser = RemoteStatistics()
+    let control = TransferControl()
+    for operation in [TransferEngine.RemoteOperation.file,.directory,.move] {
+        #expect(operation.flags.contains("--ignore-existing"))
+        #expect(operation.flags.contains("--immutable"))
+    }
+    parser.consume(Data("{\"stats\":{\"bytes\":0,\"totalBytes\":0,\"checks\":1,\"renames\":0}}\n".utf8),control:control)
+    #expect(parser.skipped)
+    parser.consume(Data("{\"stats\":{\"bytes\":4,\"totalBytes\":4,\"checks\":1,\"renames\":1}}\n".utf8),control:control)
+    #expect(!parser.skipped)
+}
+
+@Test @MainActor func stopAllAndSaveBoundedHistory() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults) { _, control in
+        control.pause(true)
+        try control.checkpoint()
+    }
+    let items = (0..<205).map { Transfer(Place("/\($0)"),Place("/other/\($0)")) }
+    manager.enqueue(items)
+    var stopped = false
+    manager.stopAll { stopped = true }
+    try await waitForTransfer { stopped }
+    #expect(!manager.hasWork)
+    #expect(manager.history.count == 200)
+    let restored = TransferManager(defaults:defaults)
+    #expect(restored.history.count == 200)
+    #expect(restored.history.allSatisfy { $0.outcome == .cancelled })
 }

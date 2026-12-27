@@ -25,7 +25,12 @@ struct TransferProgress: Equatable, Sendable {
     var phase = Phase.preparing
     var bytes: Int64 = 0
     var total: Int64 = 0
-    var fraction: Double? { total > 0 ? min(1,Double(bytes) / Double(total)) : nil }
+    var verified: Int64 = 0
+    // Verification reads both the source and staged payload. It has its own
+    // progress meter and must not inflate the byte count in history.
+    var processed: Int64 { phase == .verifying ? verified : bytes }
+    var expected: Int64 { phase == .verifying ? total * 2 : total }
+    var fraction: Double? { expected > 0 ? min(1,Double(processed) / Double(expected)) : nil }
 }
 
 // The worker owns a dedicated dispatch queue. Never block a cooperative Swift task
@@ -44,13 +49,18 @@ final class TransferControl: @unchecked Sendable {
         condition.withLock { progress = value }
     }
 
+    func didVerify(_ bytes: Int) {
+        condition.withLock { progress.verified += Int64(bytes) }
+    }
+
     func pause(_ value: Bool) {
         condition.withLock {
             guard !cancelled, paused != value else { return }
             paused = value
-            if value { suspended = process?.suspend() == true }
+            if value { suspended = process?.isRunning == true && process?.suspend() == true }
             else {
-                if suspended { _ = process?.resume(); suspended = false }
+                if suspended, let process, process.isRunning { _ = process.resume() }
+                suspended = false
                 condition.broadcast()
             }
         }
@@ -59,7 +69,8 @@ final class TransferControl: @unchecked Sendable {
     func cancel() {
         condition.withLock {
             cancelled = true
-            if suspended { _ = process?.resume(); suspended = false }
+            if suspended, let process, process.isRunning { _ = process.resume() }
+            suspended = false
             if let process, process.isRunning { process.terminate() }
             condition.broadcast()
         }
@@ -95,24 +106,40 @@ enum TransferEngine {
             throw Problem(tr("error.exists",["name":destination.title]))
         }
         try control.checkpoint()
-        guard let to = destination.url else {
-            try remote(source,destination,moving:item.moving,control:control)
-            return
-        }
-        if item.moving, let from = source.url {
+        if item.moving {
             control.update(.init(phase:.moving))
-            try publish(from,to)
+            if let from = source.url, let to = destination.url { try publish(from,to) }
+            else { try remote(source,destination,operation:.move,control:control) }
             return
         }
 
+        let remoteInfo: Storage.RemoteRow?
+        if source.remote != nil {
+            let data = try Tool.cloud("lsjson",[source.id],flags:["--stat"],control:control)
+            remoteInfo = try JSONDecoder().decode(Storage.RemoteRow.self,from:data)
+        } else { remoteInfo = nil }
+
+        guard let to = destination.url else {
+            let directory: Bool
+            if let remoteInfo { directory = remoteInfo.IsDir }
+            else {
+                let type = try fm.attributesOfItem(atPath:source.path)[.type] as? FileAttributeType
+                guard type == .typeDirectory || type == .typeRegular else {
+                    throw Problem(tr("transfer.unsupported",["name":source.title]))
+                }
+                directory = type == .typeDirectory
+            }
+            try remote(source,destination,operation:directory ? .directory : .file,control:control)
+            return
+        }
         let parent = to.deletingLastPathComponent()
         let total: Int64
-        if let from = source.url {
-            total = try size(from,control)
-        } else {
+        if let from = source.url { total = try size(from,control) }
+        else if let remoteInfo, !remoteInfo.IsDir { total = max(0,remoteInfo.Size) }
+        else {
             struct Size: Decodable { let bytes: Int64 }
             let data = try Tool.cloud("size",[source.id],flags:["--json"],control:control)
-            total = try JSONDecoder().decode(Size.self,from:data).bytes
+            total = max(0,try JSONDecoder().decode(Size.self,from:data).bytes)
         }
         let capacity = try? parent.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
         try checkSpace(total,available:capacity.map { Int64($0) })
@@ -127,9 +154,15 @@ enum TransferEngine {
                     try verify(from,payload,control)
                 }
             } else {
-                try remote(source,Place(payload.path),moving:false,control:control)
+                let directory = remoteInfo?.IsDir == true
+                // rclone does not materialize an entirely empty source root.
+                if directory { try fm.createDirectory(at:payload,withIntermediateDirectories:false) }
+                try remote(source,Place(payload.path),operation:directory ? .directory : .file,control:control)
             }
-            control.update(.init(phase: item.verify ? .verifying : .copying, bytes:total,total:total))
+            if !item.verify {
+                let bytes = max(control.snapshot.bytes,total)
+                control.update(.init(phase:.copying,bytes:bytes,total:bytes))
+            }
         }
     }
 
@@ -160,11 +193,22 @@ enum TransferEngine {
         throw NSError(domain:NSPOSIXErrorDomain,code:Int(code),userInfo:[NSFilePathErrorKey:to.path])
     }
 
-    private static func remote(_ from: Place, _ to: Place, moving: Bool, control: TransferControl) throws {
-        control.update(.init(phase:moving ? .moving : .copying,total:control.snapshot.total))
-        _ = try Tool.cloud(moving ? "moveto" : "copyto",[from.id,to.id],
-                           flags:["--immutable","--create-empty-src-dirs","--use-json-log",
-                                  "--stats=500ms","--stats-log-level=NOTICE"],control:control,stats:true)
+    enum RemoteOperation: String {
+        case directory = "copy", file = "copyto", move = "moveto"
+        var flags: [String] {
+            // Some backends accept a late collision with --immutable alone.
+            var flags = ["--immutable","--ignore-existing","--use-json-log","--stats=500ms","--stats-log-level=NOTICE"]
+            if self == .directory { flags.append("--create-empty-src-dirs") }
+            return flags
+        }
+    }
+
+    private static func remote(_ from: Place, _ to: Place, operation: RemoteOperation, control: TransferControl) throws {
+        control.update(.init(phase:operation == .move ? .moving : .copying,total:control.snapshot.total))
+        _ = try Tool.cloud(operation.rawValue,[from.id,to.id],flags:operation.flags,control:control,stats:true)
+        if operation == .directory, to.remote != nil, control.snapshot.bytes == 0 {
+            _ = try Tool.cloud("mkdir",[to.id],control:control)
+        }
     }
 
     // Include hidden files and package contents, but never descend through a symlink.
@@ -212,6 +256,7 @@ enum TransferEngine {
             try control.checkpoint()
             guard let data = try handle.read(upToCount:1_048_576), !data.isEmpty else { break }
             hash.update(data:data)
+            control.didVerify(data.count)
         }
         return hash.finalize()
     }
@@ -271,13 +316,19 @@ private final class LocalCopy {
 // JSON records can span reads. Keep only the latest diagnostic, never the full log.
 struct RemoteStatistics {
     private struct Line: Decodable {
-        struct Stats: Decodable { let bytes: Int64; let totalBytes: Int64 }
+        struct Stats: Decodable {
+            let bytes: Int64
+            let totalBytes: Int64
+            let checks: Int?
+            let renames: Int?
+        }
         let stats: Stats?
         let level: String?
         let msg: String?
     }
     private var buffer = Data()
     private(set) var error: String?
+    private(set) var skipped = false
 
     mutating func consume(_ data: Data, control: TransferControl?) {
         buffer.append(data)
@@ -290,6 +341,9 @@ struct RemoteStatistics {
                 continue
             }
             if let stats = record.stats, let control {
+                // --ignore-existing can exit successfully without transferring a file.
+                // Server-side renames also count as checks. Only use the latest stats.
+                skipped = (stats.checks ?? 0) > (stats.renames ?? 0)
                 let old = control.snapshot
                 control.update(.init(phase:old.phase,bytes:max(0,stats.bytes),total:max(old.total,stats.totalBytes)))
             } else if record.level == "error" || record.level == "fatal" {

@@ -27,8 +27,8 @@ struct TransferRate {
     }
 
     func remaining(_ progress: TransferProgress) -> TimeInterval? {
-        guard bytesPerSecond > 0, progress.total > progress.bytes else { return nil }
-        return Double(progress.total - progress.bytes) / bytesPerSecond
+        guard bytesPerSecond > 0, progress.expected > progress.processed else { return nil }
+        return Double(progress.expected - progress.processed) / bytesPerSecond
     }
 }
 
@@ -170,7 +170,7 @@ struct TransferRate {
     private func sample(_ value: TransferProgress) {
         if progress.phase != value.phase { rate = TransferRate() }
         progress = value
-        if !isHeld { rate.sample(value.bytes,at:ProcessInfo.processInfo.systemUptime) }
+        if !isHeld { rate.sample(value.processed,at:ProcessInfo.processInfo.systemUptime) }
         dock?(value,isHeld)
     }
 
