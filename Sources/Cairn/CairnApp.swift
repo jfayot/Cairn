@@ -186,11 +186,14 @@ struct Shortcuts: Commands {
             Button(tr("menu.refresh")) { app.refresh(app.active) }.keyboardShortcut("r")
             Toggle(tr("menu.hidden"),isOn:$hidden).keyboardShortcut(".",modifiers:[.command,.shift])
             Toggle(tr("settings.showTree"),isOn:$app.treeVisible).keyboardShortcut("b",modifiers:[.command,.shift])
-            Button(tr("menu.switchPane")) { app.shell.switchPane(in:app) }.keyboardShortcut("p",modifiers:.control).disabled(!app.dual)
+            Button(tr("menu.switchPane")) { app.displayedTerminal.switchPane(in:app) }.keyboardShortcut("p",modifiers:.control).disabled(!app.dual)
             Button(tr("menu.inspector")) { app.inspector.toggle() }.keyboardShortcut("i")
             Button(tr("menu.favorite")) { app.bookmark(app.active.current) }.keyboardShortcut("d")
             Toggle(tr("terminal.toggle"),isOn:Bindable(app.shell).expanded).keyboardShortcut("`",modifiers:.control)
-            Button(tr("menu.terminal")) { terminal(app.active.current) }.keyboardShortcut("t",modifiers:[.command,.shift])
+            Button(app.active.current.isSSH ? tr("ssh.openTerminal") : tr("menu.terminal")) {
+                app.openTerminal(app.active.current)
+            }.keyboardShortcut("t",modifiers:[.command,.shift])
+                .disabled(app.active.current.remote != nil && !app.active.current.isSSH)
         }
         CommandMenu(tr("menu.operations")) {
             Button(tr("menu.copyToOther")) { app.send(false) }.keyboardShortcut("c",modifiers:[.command,.shift]).disabled(!app.dual)
@@ -231,7 +234,7 @@ struct MainView: View {
                 TerminalPanel(maximum:bounds.size.height - (app.dual && app.stacked ? 312 : 155))
             }
         }
-        .onDisappear { app.shell.stop(); SSHConnections.shared.closeAll() }
+        .onDisappear { app.stopTerminals(); SSHConnections.shared.closeAll() }
         .onChange(of:app.openRemotes) { old,new in
             for remote in Set(old).subtracting(new) { SSHConnections.shared.disconnect(remote) }
         }
@@ -302,8 +305,11 @@ struct MainView: View {
             Button { app.send(false) } label: { Label(tr("toolbar.copy"),systemImage:"doc.on.doc") }
                 .help(tr("menu.copyToOther")).disabled(!app.dual || pane.selection.isEmpty)
             Button { app.show(.compare) } label: { Label(tr("toolbar.compare"),systemImage:"arrow.triangle.2.circlepath") }.help(tr("dialog.compare")).disabled(!app.dual)
-            Button { terminal(pane.current) } label: { Label(tr("menu.terminal"),systemImage:"terminal") }
-                .disabled(pane.current.remote != nil).help(tr("help.terminal"))
+            Button { app.openTerminal(pane.current) } label: {
+                Label(pane.current.isSSH ? tr("ssh.openTerminal") : tr("menu.terminal"),systemImage:"terminal")
+            }
+            .disabled(pane.current.remote != nil && !pane.current.isSSH)
+            .help(pane.current.isSSH ? tr("ssh.openTerminal") : tr("help.terminal"))
             Menu {
                 if let folder = pane.current.url {
                     Button(tr("git.status")) { app.show(.gitStatus) }

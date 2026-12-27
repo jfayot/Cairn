@@ -63,14 +63,25 @@ struct SSHAddress: Equatable, Sendable {
         return names.sorted()
     }
 
-    var arguments: [String] {
-        var args = ["-T","-s","-oBatchMode=yes","-oStrictHostKeyChecking=yes","-oConnectTimeout=12",
+    private var connectionArguments: [String] {
+        var args = ["-oBatchMode=yes","-oStrictHostKeyChecking=yes","-oConnectTimeout=12",
                     "-oServerAliveInterval=15","-oServerAliveCountMax=2","-oClearAllForwardings=yes",
                     "-oForwardAgent=no","-oForwardX11=no","-oPermitLocalCommand=no",
                     "-oControlMaster=no","-oControlPath=none","-oRemoteCommand=none"]
         if let port { args += ["-p",String(port)] }
         if let user { args += ["-l",user] }
-        return args + ["--",host,"sftp"]
+        return args + ["--",host]
+    }
+
+    var arguments: [String] { ["-T","-s"] + connectionArguments + ["sftp"] }
+
+    func terminalArguments(in directory: String) throws -> [String] {
+        guard directory.hasPrefix("/"), !directory.contains("\0") else { throw Problem(tr("ssh.folder")) }
+        // ssh runs the command via the account's login shell. Quote the
+        // entire absolute path as a single POSIX word, including newlines.
+        let path = "'" + directory.replacingOccurrences(of:"'",with:"'\"'\"'") + "'"
+        let command = "cd " + path + " && exec \"$SHELL\" -i"
+        return ["-tt","-oEscapeChar=none"] + connectionArguments + [command]
     }
 }
 

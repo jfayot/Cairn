@@ -135,3 +135,99 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
     #expect(throws:Problem.self) { try TransferEngine.run(Transfer(remote,remote.child("copy")),TransferControl()) }
     #expect(throws:Problem.self) { try TransferEngine.run(Transfer(remote,Place("/copy"),moving:true),TransferControl()) }
 }
+
+@Test func sshEditorPublishesAndPreservesMode() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let client = try localSFTP(s.dir)
+    try #require(client.supportsAtomicSave)
+    let target = s.a.child("Été's #1.txt")
+    try s.write(target,"Original")
+    try fm.setAttributes([.posixPermissions:0o751],ofItemAtPath:target.path)
+    let remote = Place(target.path,on:"sftp://test")
+    let original = try client.document(remote)
+    let draft = Data(String(repeating:"naïve ☀\n",count:20000).utf8)
+    try client.save(draft,replacing:original)
+    let saved = try client.document(remote)
+    #expect(saved.bytes == draft)
+    #expect(saved.attributes.permissions == "0751")
+    #expect(saved.attributes.owner == original.attributes.owner)
+    #expect(saved.attributes.group == original.attributes.group)
+    try client.save(Data(),replacing:saved)
+    #expect(try Data(contentsOf:target.url!).isEmpty)
+    #expect(try fm.contentsOfDirectory(atPath:s.a.path) == [target.title])
+}
+
+@Test func sshEditorRefusesStaleBytesAndMetadata() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let client = try localSFTP(s.dir)
+    let target = s.a.child("data.txt")
+    try s.write(target,"hello")
+    try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:target.path)
+    let remote = Place(target.path,on:"sftp://test")
+    let original = try client.document(remote)
+    let other = Data("world".utf8), draft = Data("draft".utf8)
+    try other.write(to:target.url!)
+    let time = try #require(original.attributes.modified)
+    try client.modified(time,at:target.path)
+    #expect(try client.stat(target.path) == original.attributes)
+    #expect(throws:Problem.self) { try client.save(draft,replacing:original) }
+    #expect(try Data(contentsOf:target.url!) == other)
+    let refreshed = try client.document(remote)
+    try fm.setAttributes([.posixPermissions:0o640],ofItemAtPath:target.path)
+    #expect(throws:Problem.self) { try client.save(draft,replacing:refreshed) }
+    #expect(try Data(contentsOf:target.url!) == other)
+    #expect(try fm.contentsOfDirectory(atPath:s.a.path) == [target.title])
+}
+
+@Test func sshEditorRejectsLinksBinaryAndOversize() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let client = try localSFTP(s.dir)
+    let target = s.a.child("plain"), link = s.a.child("symlink")
+    try s.write(target,"ok")
+    try fm.createSymbolicLink(atPath:link.path,withDestinationPath:target.path)
+    let remote = Place(target.path,on:"sftp://test")
+    let original = try client.document(remote)
+    #expect(throws:Problem.self) { try client.document(Place(link.path,on:"sftp://test")) }
+    #expect(throws:Problem.self) { try client.document(remote.parent) }
+    let oversized = Data(repeating:65,count:SSHDocument.limit+1)
+    for data in [Data([0,1]),Data([0xff]),oversized] {
+        #expect(throws:Problem.self) { try client.save(data,replacing:original) }
+        try data.write(to:target.url!)
+        #expect(throws:Problem.self) { try client.document(remote) }
+    }
+}
+
+@Test func sshPermissionsAreScopedAndChecked() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let client = try localSFTP(s.dir)
+    let target = s.a.child("ordinary")
+    try s.write(target)
+    let link = s.a.child("link")
+    try fm.createSymbolicLink(atPath:link.path,withDestinationPath:target.path)
+    try fm.setAttributes([.posixPermissions:0o600],ofItemAtPath:target.path)
+    let file = Place(target.path,on:"sftp://test")
+    let before = try #require(try client.stat(file.path))
+    try client.changePermissions(0o740,at:file,expected:before)
+    #expect(try client.stat(file.path)?.permissions == "0740")
+    #expect(throws:Problem.self) { try client.changePermissions(0o777,at:file,expected:before) }
+    let current = try #require(try client.stat(file.path))
+    #expect(throws:Problem.self) { try client.changePermissions(0o4755,at:file,expected:current) }
+    let attrs = try #require(try client.stat(link.path))
+    #expect(throws:Problem.self) {
+        try client.changePermissions(0o600,at:Place(link.path,on:"sftp://test"),expected:attrs)
+    }
+    try fm.setAttributes([.posixPermissions:0o1700],ofItemAtPath:s.a.path)
+    let directory = try #require(try client.stat(s.a.path))
+    try client.changePermissions(0o750,at:file.parent,expected:directory)
+    #expect(try client.stat(s.a.path)?.permissions == "1750")
+    #expect(try client.stat(file.path)?.permissions == "0740")
+}
+
+@Test @MainActor func sshModeEntry() {
+    #expect(SSHPermissions.parse("0640") == 0o640)
+    #expect(SSHPermissions.parse("777") == 0o777)
+    #expect(SSHPermissions.parse("000") == 0)
+    for invalid in ["","00000","88","728","-10","+77","4755","0o700"] {
+        #expect(SSHPermissions.parse(invalid) == nil)
+    }
+}

@@ -1,4 +1,4 @@
-# Cairn 0.6.0
+# Cairn 0.7.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
@@ -22,7 +22,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
 - **[Connect to remote storage](#connections)** over SSH with the built-in SFTP client. You can also use mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
-- **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Keep a shell running while you browse and optionally follow a tab’s folder.
+- **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Switch between your local shell and SSH sessions. Keep processes running while you browse.
 - **Use Git** from the active local folder. Review changes and diffs, stage or unstage files, commit, fetch, pull and push.
 - **Customize the interface** in Settings: English or French menus and tooltips, light, dark or system appearance, icon and row density, the default view for new panes, session restore or startup folders, and sidebar favorites — hide the preset folders you don’t use or remove saved ones. The window layout (panes, sidebar, inspector) is remembered between launches.
 
@@ -75,7 +75,7 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘F / ⌘R | Search subfolders / refresh |
 | Space in a list / ⌘I | Quick Look / inspector |
 | ⌃` | Show or fold the integrated terminal |
-| ⌘⇧T | Open Terminal.app in the local folder |
+| ⌘⇧T | Open Terminal.app locally or an integrated shell in an SSH folder |
 | ⌘D | Add or remove a favorite |
 | ⌘⌫ | Move to Trash after confirmation |
 
@@ -100,7 +100,15 @@ Use **Follow** in the terminal header to choose a folder source.
 
 Following works with local folders and mounted shares. It pauses on SSH and rclone locations and resumes on return to a local folder. The shell switches to the latest requested folder at an empty prompt, including while folded. An editor, a running command or an unfinished line delays the switch. Using `cd` in the shell leaves your tabs alone and takes effect until the followed tab changes folder or you select another source.
 
-While the terminal has focus, Tab completes commands and Control-P recalls shell history. Use ⌘C and ⌘V to copy and paste, and Control-C to interrupt a command. The toolbar’s Terminal icon still opens Terminal.app.
+While the terminal has focus, Tab completes commands and Control-P recalls shell history. Use ⌘C and ⌘V to copy and paste, and Control-C to interrupt a command. For local folders, the toolbar’s Terminal icon opens Terminal.app.
+
+### SSH terminals
+
+In an SSH tab, press ⇧⌘T or click the toolbar’s Terminal icon. You can also right-click an SSH folder and choose **Open SSH Terminal**. The first request starts a new interactive session in that directory. Opening the same folder again returns to its running session. Opening a different folder starts a separate session.
+
+Use the terminal header to switch between **Local Mac** and your SSH sessions. The label identifies the server and starting folder. Remote sessions keep their own working directories. Browsing or switching tabs never sends a command to them. To end a session, type `exit` or use the close button and confirm. Closing the window ends all sessions.
+
+SSH terminals require permission to start an interactive shell and a POSIX-compatible login shell. An SFTP-only account can still browse and transfer files. The terminal uses the same OpenSSH host settings and trust checks as the browser.
 
 ## Managing transfers
 
@@ -144,9 +152,19 @@ Cairn uses the OpenSSH client installed with macOS. The server must support SFTP
 3. Choose **Test Connection** to check access to the folder. Select **Add this folder to Favorites** if desired, then **Connect**. The menu remembers the last ten successful addresses on this Mac. Choose **Clear Recent Connections** to remove them. Favorites and transfer history are managed separately.
 4. Open another folder in the opposite pane. Drag files or folders between panes or select them and press ⇧⌘C. **Activity** manages uploads, downloads and copies between SSH folders. Server-to-server copies stream through your Mac. You can keep browsing during a transfer.
 
-Browse in either pane or the folder tree, create folders, rename items or move them within the same connection. The inspector shows Unix permissions and numeric owner and group IDs when available. Quick Look downloads a temporary copy. Download a local copy to edit a file. The integrated terminal stays local. To disconnect, finish or remove transfers involving the server and click **⏏** in **Locations**. Affected tabs return to Home.
+Browse in either pane or the folder tree, create folders, rename items or move them within the same connection. The inspector shows Unix permissions and numeric owner and group IDs when available. Quick Look downloads a temporary copy. For a shell, see [SSH terminals](#ssh-terminals). To disconnect, close the server’s SSH terminals and finish or remove its transfers and click **⏏** in **Locations**. Affected tabs return to Home.
 
 Copies include hidden entries and empty directories. Use UTF-8 filenames and regular files or directories. A symbolic link or special file stops that copy. New files request owner-only permissions and retain the owner's execute bit. File timestamps are preserved when supported. Copies use temporary staging paths and refuse existing destinations. An interrupted connection may leave a hidden `.cairn-transfer-` item on the server. Check before retrying. To copy between a native SSH folder and an rclone profile, use a local folder in between.
+
+### Editing SSH files
+
+Right-click a regular UTF-8 file up to 4 MB and choose **Edit Text…**. Save uploads a private staging file in the same folder, reads it back and compares the original file with the snapshot taken when the editor opened. If another writer changed the contents or metadata, Cairn keeps your draft open. Use **Copy Draft** before closing to resolve a conflict. After a network error, check the server before retrying.
+
+Saving requires permission to create and rename files in that folder and support for the OpenSSH `posix-rename@openssh.com` extension. Cairn preserves Unix permissions and checks the owner and group. Files with special mode bits, symbolic links and binary files are excluded. Replacing a file can break hard links or change ACLs and extended attributes. The final rename is atomic. The preceding conflict check does not lock out other writers. For servers without atomic replacement, download and edit a local copy.
+
+### Changing SSH permissions
+
+Right-click a single remote file or folder and choose **Change Permissions…**, or use the inspector. Set the owner, group and other checkboxes or enter three octal digits, such as `640`. For folders, **Traverse** allows entering the folder. Save applies the new mode to that item only, preserves special bits and checks the result with the server. Removing your own access may prevent you from opening the item again. The server root, symbolic links and special files are excluded.
 
 ### Optional rclone profiles
 
@@ -177,7 +195,7 @@ open dist/Cairn.app
 
 The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle. The tag must match the app version. A nonempty `releases/v<version>.md` supplies the release description when present. Otherwise GitHub generates the notes.
 
-The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers. It needs no network listener, SSH credentials or changes to your configuration.
+The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
 
 Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate invisible windows and use temporary folders to check selection in both panes and tree navigation.
 
@@ -192,7 +210,7 @@ CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
-- `Connections.swift` handles connection setup. `SSH.swift` manages OpenSSH processes, `SFTP.swift` implements the protocol and `SFTPTransfer.swift` streams files and folders.
+- `Connections.swift` handles connection setup. `SSH.swift` manages OpenSSH processes, `SFTP.swift` implements the protocol and remote editing, `SSHPermissions.swift` handles Unix modes and `SFTPTransfer.swift` streams files and folders.
 - `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
 - `Browser.swift` manages panes and tabs. `FolderTree.swift` manages the sidebar tree.
 - `TransferManager.swift` schedules transfers and saves history. `TransferEngine.swift` performs the work and `TransferInspector.swift` provides Activity and Dock progress.

@@ -400,8 +400,14 @@ enum Storage {
         try transfer(item, to: Place(target.path))
         return target
     }
-    static func saveText(_ bytes: Data, to item: Place, original: Data) throws {
-        guard !item.isSSH else { throw Problem(tr("ssh.localEdit")) }
+    static func saveText(_ bytes: Data, to item: Place, original: Data, snapshot: SSHDocument? = nil) throws {
+        if item.isSSH, let endpoint = item.remote {
+            guard let snapshot, snapshot.place == item, snapshot.bytes == original else {
+                throw Problem(tr("error.editChanged"))
+            }
+            try SSHConnections.shared.use(endpoint,readOnly:false) { try $0.save(bytes,replacing:snapshot) }
+            return
+        }
         let local = try localCopy(item)
         guard try Data(contentsOf:local) == original else { throw Problem(tr("error.editChanged")) }
         try bytes.write(to:local,options:.atomic)

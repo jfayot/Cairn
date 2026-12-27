@@ -304,6 +304,9 @@ struct Inspector: View {
                         if !e.tags.isEmpty { Text(e.tags.joined(separator:", ")) }
                         if let attrs = e.sshAttributes {
                             LabeledContent(tr("ssh.permissions"),value:attrs.permissions)
+                            if e.canSetPermissions, app.selected.count == 1 {
+                                Button(tr("ssh.chmod")) { app.show(.permissions) }
+                            }
                             if let uid = attrs.owner { LabeledContent(tr("ssh.owner"),value:String(uid)) }
                             if let gid = attrs.group { LabeledContent(tr("ssh.group"),value:String(gid)) }
                         }

@@ -9,12 +9,14 @@ struct DialogView: View {
     @State private var content = false
     @State private var warning = ""
     @State private var original: Data?
+    @State private var snapshot: SSHDocument?
     @State private var text = ""
     @State private var saving = false
     @FocusState private var focus: Bool
     var body: some View {
         if type == .help { HelpGuide() }
         else if type == .connect { Connections() }
+        else if type == .permissions, let item = app.editing { SSHPermissions(item:item) }
         else if type == .gitStatus || type == .gitDiff || type == .commit {
             GitSheet(folder:app.active.current, file:type == .gitDiff ? app.editing?.place : nil,
                      focusCommit:type == .commit)
@@ -43,6 +45,12 @@ struct DialogView: View {
                 HStack {
                     if saving { ProgressView().controlSize(.small) }
                     Spacer()
+                    if type == .edit, snapshot != nil {
+                        Button(tr("ssh.copyDraft")) {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(text,forType:.string)
+                        }
+                    }
                     Button(tr("action.cancel")) { app.dialog = nil }.keyboardShortcut(.cancelAction)
                     Button(type == .edit ? tr("action.save") : tr("action.confirm")) {
                         do { try submit() } catch { warning = error.localizedDescription }
@@ -79,13 +87,27 @@ struct DialogView: View {
             if let path = app.editing?.id {
                 Text(path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
             }
+            if app.editing?.place.isSSH == true {
+                Label(tr("ssh.editNotice"),systemImage:"network")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            }
             TextEditor(text:$text).font(.body.monospaced()).frame(height:390).disabled(original == nil || saving)
         }.task {
             guard let file = app.editing, !file.folder, file.size <= 4_194_304, !file.link else {
                 warning = tr("error.editSize"); return
             }
             do {
-                let data = try await Task.detached { try Data(contentsOf: Storage.localCopy(file.place)) }.value
+                let data: Data
+                if file.place.isSSH, let endpoint = file.place.remote {
+                    let doc = try await Tool.browse {
+                        try SSHConnections.shared.use(endpoint) { try $0.document(file.place) }
+                    }
+                    guard !Task.isCancelled else { return }
+                    snapshot = doc
+                    data = doc.bytes
+                } else {
+                    data = try await Task.detached { try Data(contentsOf: Storage.localCopy(file.place)) }.value
+                }
                 guard !data.contains(0), let value = String(data:data,encoding:.utf8) else { throw Problem(tr("error.encoding")) }
                 original = data; text = value
             } catch { warning = error.localizedDescription }
@@ -134,17 +156,17 @@ struct DialogView: View {
         case .edit:
             guard !saving else { return }
             guard let file = app.editing, let original else { throw Problem(tr("error.selection")) }
-            let bytes = Data(text.utf8)
+            let bytes = Data(text.utf8), document = snapshot
             saving = true
             warning = ""
             app.work(tr("log.save",["name":file.name]), onFailure: { message in
                 saving = false
                 warning = message
             }, {
-                try Storage.saveText(bytes,to:file.place,original:original)
+                try Storage.saveText(bytes,to:file.place,original:original,snapshot:document)
             }) { app.dialog = nil }
             return
-        case .connect,.compare,.diff,.archive,.quick,.help,.gitStatus,.gitDiff,.commit: break
+        case .permissions,.connect,.compare,.diff,.archive,.quick,.help,.gitStatus,.gitDiff,.commit: break
         }
         app.dialog = nil
     }
