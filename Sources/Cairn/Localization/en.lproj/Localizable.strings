@@ -43,7 +43,7 @@
 "menu.switchPane" = "Switch Panes";
 "menu.inspector" = "Inspector";
 "menu.favorite" = "Toggle Favorite";
-"menu.terminal" = "Terminal";
+"menu.terminal" = "Open in Terminal.app";
 "menu.operations" = "Operations";
 "menu.copyToOther" = "Copy to Other Pane";
 "menu.moveToOther" = "Move to Other Pane";
@@ -220,7 +220,7 @@
 "guide.git" = "Git and Terminal";
 "guide.gitText" = "Open a local repository. Turn on Show Git status in Settings to see changes beside file names.";
 "guide.commitText" = "Select files and choose Git → Stage Selection. Commit includes all staged changes. Use Push to publish them or Pull to fast-forward your branch.";
-"guide.terminalText" = "Click Terminal in the toolbar to open a shell in the active local folder.";
+"guide.terminalText" = "Click the Terminal icon in the toolbar to open a shell in the active local folder.";
 
 /* Search */
 "search.contents" = "Search inside local UTF-8 text files smaller than 4 MB";
@@ -358,3 +358,21 @@
 "help.applySync" = "Copy the selected changes in the chosen direction";
 "help.quickOpen" = "Press Return to open the first match";
 "help.extract" = "Extract the files into a new folder beside the ZIP archive";
+
+"terminal.title" = "Terminal";
+"terminal.toggle" = "Show Integrated Terminal";
+"terminal.exited" = "Shell exited";
+"terminal.restart" = "Restart";
+"terminal.follow" = "Follow";
+"terminal.off" = "Off";
+"terminal.active" = "Active tab";
+"terminal.top" = "Top";
+"terminal.bottom" = "Bottom";
+"terminal.left" = "Left";
+"terminal.right" = "Right";
+"terminal.remote" = "Sync paused for remote folders";
+"terminal.starting" = "Starting shell…";
+"terminal.pending" = "Waiting for an empty prompt…";
+"terminal.inaccessible" = "Cannot enter {path}";
+"terminal.unavailable" = "Directory sync unavailable";
+"guide.integratedTerminal" = "Expand Terminal at the bottom of the window and drag its top edge to resize it. Folding keeps zsh running. Under Follow, choose the active tab or pin a tab from either pane. The shell follows local folders at the next empty prompt. A manual cd leaves the browser unchanged. Closing a pinned tab turns sync off.";

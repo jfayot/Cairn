@@ -12,10 +12,10 @@ concurrency:
 jobs:
   test:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
-      # swift-local falls back to `xcrun --show-sdk-path` when
-      # MacOSX26.5.sdk isn't present, so no SDK setup is needed on runners.
       - name: Test
         run: ./swift-local test

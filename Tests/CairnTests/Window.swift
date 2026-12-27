@@ -280,3 +280,77 @@ import SwiftUI
         }
     }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func terminalWindow() async throws {
+    _ = NSApplication.shared
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let model = Browser()
+    let shell = model.shell
+    let original = (model.dual,model.stacked,model.sidebar,model.inspector,shell.follow)
+    defer {
+        shell.stop()
+        (model.dual,model.stacked,model.sidebar,model.inspector,shell.follow) = original
+    }
+    model.sidebar = false
+    model.inspector = false
+    model.dual = true
+    model.stacked = false
+    model.active.tabs = [Tab(place:sandbox.a)]
+    model.active.index = 0
+    model.other.tabs = [Tab(place:sandbox.b)]
+    model.other.index = 0
+    shell.follow = .active
+    func root(_ scheme: ColorScheme) -> some View {
+        MainView().environment(model).environment(\.colorScheme,scheme)
+    }
+    let view = NSHostingView(rootView:root(.light))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1160,height:670),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    defer { window.orderOut(nil) }
+    view.layoutSubtreeIfNeeded()
+    #expect(shell.view == nil)
+    shell.start(in:model,environment:["HOME":sandbox.dir.path,"PATH":"/usr/bin:/bin"])
+    shell.expanded = true
+    let terminal = try #require(shell.view)
+    let pid = terminal.process.shellPid
+    try await waitForShell { shell.status == .ready && window.firstResponder === terminal }
+    #expect(terminal.effectiveAppearance.name == .aqua)
+    view.rootView = root(.dark)
+    try await waitForShell { terminal.effectiveAppearance.name == .darkAqua }
+    #expect(terminal.bounds.height > 80)
+    #expect(terminal.bounds.width > 1100)
+    terminal.send(txt:"export FOLD_TEST=running\r")
+    shell.expanded = false
+    try await waitForShell { terminal.window == nil }
+    #expect(terminal.process.running)
+    shell.follow = .pinned(model.other.tabs[0].id)
+    try await Task.sleep(for:.milliseconds(200))
+    shell.expanded = true
+    try await waitForShell { window.firstResponder === terminal }
+    #expect(terminal.process.shellPid == pid)
+    terminal.send(txt:"print -r -- \"$FOLD_TEST:$PWD\" > ~/folded\r")
+    let log = sandbox.dir.appendingPathComponent("folded")
+    try await waitForShell { (try? String(contentsOf:log,encoding:.utf8)) == "running:\(sandbox.b.path)\n" }
+    terminal.send(txt:"/usr/bin/vim -Nu NONE -n -i NONE\r")
+    try await waitForShell { terminal.terminalInputStateSnapshot()?.isAlternateBuffer == true }
+    shell.follow = .active
+    try await waitForShell { shell.status == .pending }
+    model.stacked = true
+    window.setContentSize(NSSize(width:860,height:490))
+    try await Task.sleep(for:.milliseconds(250))
+    #expect(terminal.bounds.height > 60 && terminal.bounds.height <= 150)
+    #expect(shell.status == .pending)
+    terminal.send(txt:":q!\r")
+    try await waitForShell { terminal.terminalInputStateSnapshot()?.isAlternateBuffer == false && shell.status == .ready }
+    terminal.send(txt:"pwd > ~/folded\r")
+    try await waitForShell { (try? String(contentsOf:log,encoding:.utf8)) == sandbox.a.path + "\n" }
+    model.dual = false
+    try await Task.sleep(for:.milliseconds(250))
+    #expect(terminal.bounds.height > 80)
+    #expect(terminal.process.shellPid == pid)
+    terminal.send(txt:"exit\r")
+    try await waitForShell { shell.exited }
+}

@@ -5,7 +5,7 @@ This Git repository contains a SwiftUI/AppKit file manager for macOS 14 and late
 ## Commands
 
 - Run `./build.command` to build, bundle and sign `dist/Cairn.app`. The GitHub release workflow uses the same zsh script on `v*` tags. Keep bundle assembly and resource checks in this script.
-- Use `./swift-local build [-c release]` for compilation only. Never call `swift` or `xcrun` directly for builds. The wrapper selects `MacOSX26.5.sdk` when installed and uses a local module cache.
+- Use `./swift-local build [-c release]` for compilation only. Never call `swift` or `xcrun` directly for builds. The wrapper uses the selected Xcode’s macOS SDK and a local module cache. It honors `DEVELOPER_DIR` and prefers `/Applications/Xcode.app` when standalone Command Line Tools are selected.
 - Run `./swift-local test` for the standard suite. See the README for the optional window snapshot and click tests. Keep Swift style consistent with the existing files.
 - VS Code debugging uses "Debug Cairn" / "Release Cairn" launch configs.
 

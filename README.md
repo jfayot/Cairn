@@ -17,7 +17,8 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
 - **[Connect to remote storage](#connections)** through mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
-- **Use Git and Terminal** from the active local folder. View Git status, stage files, commit, pull with fast-forward only and push.
+- **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Keep a shell running while you browse and optionally follow a tab’s folder.
+- **Use Git** from the active local folder. View Git status, stage files, commit, pull with fast-forward only and push.
 - **Customize the interface** in Settings: English or French menus and tooltips, light, dark or system appearance, icon and row density, the default view for new panes, session restore or startup folders, and sidebar favorites — hide the preset folders you don’t use or remove saved ones. The window layout (panes, sidebar, inspector) is remembered between launches.
 
 ## Getting started
@@ -67,9 +68,24 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘⇧. | Toggle hidden files |
 | ⌘F / ⌘R | Search subfolders / refresh |
 | Space in a list / ⌘I | Quick Look / inspector |
-| ⌘⇧T | Open Terminal in the local folder |
+| ⌃` | Show or fold the integrated terminal |
+| ⌘⇧T | Open Terminal.app in the local folder |
 | ⌘D | Add or remove a favorite |
 | ⌘⌫ | Move to Trash after confirmation |
+
+## Integrated terminal
+
+Click **Terminal** at the bottom of the window or press **Control + grave accent** to open an interactive zsh login shell. Drag the top edge to resize it. Fold the pane to keep the running process and scrollback while you browse. Cairn remembers the height and starts with the terminal folded. Type `exit` to end the shell, then click **Restart** for a fresh session. Closing the window ends the session.
+
+Use **Follow** in the terminal header to choose a folder source.
+
+- **Off** starts the shell in the active local folder, or Home for a remote tab. Subsequent navigation is independent.
+- **Active tab** follows tab and pane switches and remembers this setting across launches.
+- **A specific tab** stays pinned even when you browse elsewhere. Closing or replacing that tab turns following off. Pins last for the current session.
+
+Following works with local folders and mounted shares. It pauses on rclone locations and resumes on return to a local folder. The shell switches to the latest requested folder at an empty prompt, including while folded. An editor, a running command or an unfinished line delays the switch. Using `cd` in the shell leaves your tabs alone and takes effect until the followed tab changes folder or you select another source.
+
+While the terminal has focus, Tab completes commands and Control-P recalls shell history. Use ⌘C and ⌘V to copy and paste, and Control-C to interrupt a command. The toolbar’s Terminal icon still opens Terminal.app.
 
 ## Comparing and syncing folders
 
@@ -104,7 +120,9 @@ Opening a remote file in an external app creates a temporary copy. To save text 
 
 ## Development
 
-Open `Package.swift` in Xcode or use the included scripts. The project has no third-party Swift dependencies. The scripts prefer Command Line Tools SDK 26.5 when installed because SDK 27.3 on the development machine lacks the required SwiftUIMacros module.
+Use full Xcode with Swift 6.2 or later. Open `Package.swift` in Xcode or use the included scripts. SwiftPM fetches [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) 1.99.6 and its build dependencies on the first build.
+
+`swift-local` uses the selected Xcode’s macOS SDK. If `xcode-select` points to the standalone Command Line Tools, the wrapper uses `/Applications/Xcode.app` when available. Set `DEVELOPER_DIR` to choose another installation. For example, `DEVELOPER_DIR=/Applications/Xcode-27.3.app/Contents/Developer ./swift-local test` runs the tests with that copy of Xcode.
 
 ```sh
 ./swift-local test
@@ -120,12 +138,14 @@ Optional interface tests require a graphical macOS session. The snapshot test re
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
 CAIRN_CLICKS=1 ./swift-local test --filter treeClicks
+CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
 ```
 
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
 - `Browser.swift` manages panes, tabs and the transfer queue. `FolderTree.swift` manages the sidebar tree.
+- `Terminal.swift` hosts SwiftTerm. `ShellIntegration.swift` connects the browser to the zsh line editor over a private Unix socket without editing user startup files.
 - `Sync.swift` implements search and synchronization.
 - `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift`, `Inspection.swift` and `HelpGuide.swift` define the interface.
 - `Localization.swift` loads the language catalogs in `Sources/Cairn/Localization`.

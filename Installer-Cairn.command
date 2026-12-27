@@ -40,7 +40,7 @@ if [[ -e "$destination" || -L "$destination" ]]; then
 fi
 /bin/mkdir -p "${destination:h}"
 /bin/mkdir "$destination"
-for item in .gitignore Package.swift Sources Resources Tests swift-local build.command README.md screenshot.png CONTRIBUTING.md LICENSE dist; do
+for item in .gitignore Package.swift Package.resolved Sources Resources Tests swift-local build.command README.md screenshot.png CONTRIBUTING.md LICENSE dist; do
     /usr/bin/ditto "$item" "$destination/$item"
 done
 /usr/bin/codesign --verify --strict "$destination/$app"

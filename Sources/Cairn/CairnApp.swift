@@ -183,9 +183,10 @@ struct Shortcuts: Commands {
             Button(tr("menu.refresh")) { app.refresh(app.active) }.keyboardShortcut("r")
             Toggle(tr("menu.hidden"),isOn:$hidden).keyboardShortcut(".",modifiers:[.command,.shift])
             Toggle(tr("settings.showTree"),isOn:$app.treeVisible).keyboardShortcut("b",modifiers:[.command,.shift])
-            Button(tr("menu.switchPane")) { app.isLeft.toggle() }.keyboardShortcut("p",modifiers:.control).disabled(!app.dual)
+            Button(tr("menu.switchPane")) { app.shell.switchPane(in:app) }.keyboardShortcut("p",modifiers:.control).disabled(!app.dual)
             Button(tr("menu.inspector")) { app.inspector.toggle() }.keyboardShortcut("i")
             Button(tr("menu.favorite")) { app.bookmark(app.active.current) }.keyboardShortcut("d")
+            Toggle(tr("terminal.toggle"),isOn:Bindable(app.shell).expanded).keyboardShortcut("`",modifiers:.control)
             Button(tr("menu.terminal")) { terminal(app.active.current) }.keyboardShortcut("t",modifiers:[.command,.shift])
         }
         CommandMenu(tr("menu.operations")) {
@@ -218,18 +219,13 @@ struct MainView: View {
     @AppStorage("git") var git = true
     var body: some View {
         @Bindable var app = app
-        HSplitView {
-            if app.sidebar { Sidebar().frame(minWidth:178,idealWidth:240,maxWidth:420) }
-            Group {
-                if !app.dual { PaneView(pane:app.active) }
-                else if app.stacked {
-                    VSplitView { PaneView(pane:app.left).frame(minHeight:155); PaneView(pane:app.right).frame(minHeight:155) }
-                } else {
-                    HSplitView { PaneView(pane:app.left).frame(minWidth:296); PaneView(pane:app.right).frame(minWidth:296) }
-                }
-            }.layoutPriority(1)
-            if app.inspector { Inspector().frame(minWidth:190,idealWidth:255,maxWidth:390) }
+        GeometryReader { bounds in
+            VStack(spacing:0) {
+                workspace.frame(maxWidth:.infinity,maxHeight:.infinity)
+                TerminalPanel(maximum:bounds.size.height - (app.dual && app.stacked ? 312 : 155))
+            }
         }
+        .onDisappear { app.shell.stop() }
         .toolbar { bar }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .onChange(of:hidden) { app.left.refresh(); app.right.refresh() }
@@ -242,6 +238,20 @@ struct MainView: View {
         .confirmationDialog(app.trash.count == 1 ? tr("alert.trashOne") : tr("alert.trashMany",["count":String(app.trash.count)]),isPresented:Binding(get:{!app.trash.isEmpty},set:{ if !$0 {app.trash = []} }),titleVisibility:.visible) {
             Button(tr("menu.trash"),role:.destructive) { app.remove() }
         } message: { Text(app.trash.prefix(5).map(\.title).joined(separator:"\n")) }
+    }
+    private var workspace: some View {
+        HSplitView {
+            if app.sidebar { Sidebar().frame(minWidth:178,idealWidth:240,maxWidth:420) }
+            Group {
+                if !app.dual { PaneView(pane:app.active) }
+                else if app.stacked {
+                    VSplitView { PaneView(pane:app.left).frame(minHeight:155); PaneView(pane:app.right).frame(minHeight:155) }
+                } else {
+                    HSplitView { PaneView(pane:app.left).frame(minWidth:296); PaneView(pane:app.right).frame(minWidth:296) }
+                }
+            }.layoutPriority(1)
+            if app.inspector { Inspector().frame(minWidth:190,idealWidth:255,maxWidth:390) }
+        }
     }
     @ToolbarContentBuilder var bar: some ToolbarContent {
         @Bindable var app = app
@@ -275,6 +285,7 @@ struct MainView: View {
                 Toggle(tr("toolbar.dual"),isOn:$app.dual)
                 Toggle(tr("toolbar.stacked"),isOn:$app.stacked)
                 Toggle(tr("toolbar.linked"),isOn:$app.linked)
+                Toggle(tr("terminal.toggle"),isOn:Bindable(app.shell).expanded)
                 Toggle(tr("settings.showTree"),isOn:$app.treeVisible)
                 Toggle(tr("menu.hidden"),isOn:$hidden)
             } label: { Label(tr("toolbar.layout"),systemImage:app.stacked ? "rectangle.split.1x2":"rectangle.split.2x1") }

@@ -49,6 +49,7 @@ struct PaneView: View {
         }
         .background(.background)
         .simultaneousGesture(TapGesture().onEnded { activate() })
+        .onChange(of: app.shell.expanded) { _,open in if !open && active { focused = true } }
         .onChange(of: active) { _, value in if value { focused = true } }
         .onChange(of: focused) { _, value in if value { activate() } }
         .onChange(of: pane.current) { _,_ in if active && !app.tree.focused { focused = true } }

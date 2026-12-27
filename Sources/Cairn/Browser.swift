@@ -277,6 +277,7 @@ struct Job: Identifiable {
     }
 }
 @MainActor @Observable final class Browser {
+    let shell = TerminalSession()
     let tree = FolderTree()
     let left = Pane(home)
     let right = Pane(home.appendingPathComponent("Downloads"))
@@ -357,7 +358,7 @@ struct Job: Identifiable {
             right.tabs = [Tab(place: startup("startupRight",fallback:home.appendingPathComponent("Downloads").path))]
         }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSession() }
+            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop() }
         }
     }
     func saveSession() {
