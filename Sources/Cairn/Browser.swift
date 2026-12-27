@@ -313,6 +313,13 @@ enum Dialog: String, Identifiable {
     let transfers: TransferManager
     @ObservationIgnored private var transferRefresh: Task<Void,Never>?
     var tasks = 0
+    var recentSSH: [String] = read("recentSSH") ?? [] {
+        didSet { save(recentSSH,"recentSSH") }
+    }
+    func rememberSSH(_ address: SSHAddress) {
+        let value = address.urlString
+        recentSSH = [value] + Array(recentSSH.filter { $0 != value }.prefix(9))
+    }
     var favorites: [Place] = read("favorites") ?? []
     var hiddenFavorites: [String] = read("hiddenFavorites") ?? []
     var spaces: [Workspace] = read("spaces") ?? []
@@ -347,7 +354,7 @@ enum Dialog: String, Identifiable {
         }
         transfers.finished = { [weak self] entry in self?.report(entry) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop(); self?.transfers.saveHistory() }
+            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop(); self?.transfers.saveHistory(); SSHConnections.shared.closeAll() }
         }
     }
     func saveSession() {
@@ -395,9 +402,11 @@ enum Dialog: String, Identifiable {
         return true
     }
     func disconnect(remote: String) {
-        // rclone uses a separate command per operation. Keep its saved configuration intact.
+        // Stop the persistent browser channel. The transfer guard also covers waiting items.
         func matches(_ place: Place) -> Bool { place.remote == remote }
         guard openRemotes.contains(remote), canLeave(remote,matches:matches) else { return }
+        tree.collapse(Place("/",on:remote))
+        SSHConnections.shared.disconnect(remote)
         if previewRemote == remote { preview = nil }
         for pane in [left,right] { pane.returnHome(where:matches) }
         log("✓ " + tr("sidebar.disconnect",["name":remote]))
@@ -476,12 +485,42 @@ enum Dialog: String, Identifiable {
         }
     }
 
+    // A drag from an SSH tab identifies a visible entry in this window. Never
+    // interpret an arbitrary dropped network URL as permission to connect.
+    private let dragSession = UUID().uuidString.lowercased()
+
+    func dragProvider(_ entry: Entry) -> NSItemProvider? {
+        if let file = entry.place.url { return NSItemProvider(object:file as NSURL) }
+        guard entry.place.isSSH else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "cairn-drag"
+        parts.host = dragSession
+        parts.queryItems = [URLQueryItem(name:"entry",value:entry.id)]
+        guard let url = parts.url else { return nil }
+        let provider = NSItemProvider()
+        provider.registerObject(url as NSURL,visibility:.ownProcess)
+        return provider
+    }
+
+    func dragSource(_ url: URL) -> Place? {
+        if url.isFileURL { return Place(url.path) }
+        guard url.scheme == "cairn-drag", url.host == dragSession,
+              let id = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first?.value else { return nil }
+        return [left,right].lazy.compactMap { pane in
+            pane.visible.first { $0.place.isSSH && $0.id == id }?.place
+        }.first
+    }
+
     func send(_ move: Bool) {
         let target = other.current
         enqueue(selected.map { ($0.place,target.child($0.name)) }, move: move)
     }
     func openItem(_ e: Entry, in pane: Pane) {
         isLeft = pane === left
+        if e.place.isSSH && !e.folder {
+            previewFile(e)
+            return
+        }
         if e.ext == "zip" && !e.folder { editing = e; dialog = .archive; return }
         if e.folder {
             if linked && dual { other.go(other.current.child(e.name)) }
@@ -495,6 +534,14 @@ enum Dialog: String, Identifiable {
     }
     func previewItem() {
         guard let e = selected.first, !e.folder || e.place.remote == nil else { return }
+        previewFile(e)
+    }
+
+    private func previewFile(_ e: Entry) {
+        if e.place.isSSH && e.sshAttributes?.regular != true {
+            fail(tr("ssh.special",["name":e.name]))
+            return
+        }
         work(tr("menu.quickLook"), refreshAfter:false, { try Storage.localCopy(e.place) }) {
             self.previewRemote = e.place.remote
             self.preview = $0
@@ -507,7 +554,7 @@ enum Dialog: String, Identifiable {
     func clipboard(paths: Bool = false) {
         let p = NSPasteboard.general
         p.clearContents()
-        if paths { p.setString(selected.map(\.id).joined(separator:"\n"), forType:.string) }
+        if paths { p.setString(selected.map { $0.place.isSSH ? $0.place.path : $0.id }.joined(separator:"\n"), forType:.string) }
         else { p.writeObjects(selected.compactMap { $0.place.url as NSURL? }) }
     }
     func paste() {

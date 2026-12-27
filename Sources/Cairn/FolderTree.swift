@@ -72,7 +72,7 @@ import Observation
     }
 
     func load(_ place: Place) {
-        guard place.remote == nil else { return }
+        guard place.remote == nil || place.isSSH else { return }
         expanded.insert(place)
         errors[place] = nil
         loading[place]?.cancel()

@@ -62,6 +62,7 @@ struct Sidebar: View {
         }
         .onChange(of:hidden) { updateTree() }
         .onChange(of:app.showTree) { updateTree() }
+        .onChange(of:app.openRemotes) { updateTree() }
         .onDisappear { pauseTree() }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didMountNotification)) { _ in volumeRevision += 1 }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didUnmountNotification)) { _ in volumeRevision += 1 }
@@ -70,7 +71,9 @@ struct Sidebar: View {
 
     private func updateTree() {
         guard app.showTree else { pauseTree(); return }
-        tree.configure(roots:volumes.map { Place($0.url.path) } + [cloud].compactMap { $0 },hidden:hidden)
+        let sshRoots = app.openRemotes.map { Place("/",on:$0) }.filter(\.isSSH)
+        let local = volumes.map { Place($0.url.path) } + [cloud].compactMap { $0 }
+        tree.configure(roots:local + sshRoots,hidden:hidden)
         app.left.tree = tree
         app.right.tree = tree
     }
@@ -88,7 +91,7 @@ struct Sidebar: View {
                     row(preset.title,preset.icon,preset.place)
                 }
                 ForEach(app.favorites) { item in
-                    row(item.title,item.remote == nil ? "folder":"network",item)
+                    row(item.isSSH ? item.serverName + " · " + item.title : item.title,item.remote == nil ? "folder":"network",item)
                         .contextMenu { Button(tr("sidebar.unfavorite")) { app.bookmark(item) } }
                 }
             }
@@ -108,7 +111,7 @@ struct Sidebar: View {
                     if let cloud { row(tr("sidebar.icloud"),"icloud",cloud) }
                 }
                 ForEach(app.openRemotes,id:\.self) { remote in
-                    remoteRow(remote)
+                    if !app.showTree || !Place("/",on:remote).isSSH { remoteRow(remote) }
                 }
                 Button { app.show(.connect) } label: { Label(tr("menu.connect"),systemImage:"network") }.buttonStyle(.plain)
                     .help(tr("toolbar.connectHelp"))
@@ -160,9 +163,10 @@ struct Sidebar: View {
 
     private func treeRow(_ item: FolderTree.Row, indent: CGFloat) -> some View {
         let place = item.id
-        let volume = item.depth == 0 ? volumes.first { $0.url.path == place.path } : nil
+        let volume = item.depth == 0 && place.remote == nil ? volumes.first { $0.url.path == place.path } : nil
         let title = volume?.name ?? (place == cloud ? tr("sidebar.icloud") : place.title)
-        let icon = volume.map(volumeIcon) ?? (place == cloud ? "icloud" : "folder.fill")
+        let sshRoot = place.isSSH && item.depth == 0
+        let icon = sshRoot ? "network" : (volume.map(volumeIcon) ?? (place == cloud ? "icloud" : "folder.fill"))
         let expanded = tree.expanded.contains(place)
         let leaf = tree.isLeaf(place)
         let disclosure = expanded ? tr("sidebar.collapse",["name":title]) : tr("sidebar.expand",["name":title])
@@ -191,6 +195,9 @@ struct Sidebar: View {
                 }.buttonStyle(.plain).help(place.id)
                 if tree.loading[place] != nil { ProgressView().controlSize(.small).help(tr("pane.loading")) }
                 if let volume, volume.canUnmount { ejectVolume(volume) }
+                if sshRoot, let remote = place.remote {
+                    eject(tr("sidebar.disconnect",["name":title]),inProgress:false) { app.disconnect(remote:remote) }
+                }
             }
             if let error = tree.errors[place] {
                 Button { tree.load(place) } label: {
@@ -211,6 +218,9 @@ struct Sidebar: View {
             Button(tr("menu.openOtherPane")) { app.other.go(place) }.disabled(!app.dual)
             Button(app.favorites.contains(place) ? tr("sidebar.unfavorite") : tr("help.addFavorite")) { app.bookmark(place) }
             Button(tr("menu.refresh")) { tree.load(place) }
+            if sshRoot, let remote = place.remote {
+                Button(tr("sidebar.disconnect",["name":title]),systemImage:"eject") { app.disconnect(remote:remote) }
+            }
             if let volume, volume.canUnmount {
                 Divider()
                 unmountButton(volume)
@@ -247,7 +257,7 @@ struct Sidebar: View {
         let place = Place("/",on:remote)
         let title = tr("sidebar.disconnect",["name":remote])
         return HStack(spacing:4) {
-            row(remote + ":","network",place)
+            row(place.isSSH ? place.serverName : remote + ":","network",place)
             eject(title,inProgress:false) { app.disconnect(remote:remote) }
         }
         .listRowBackground(app.active.current == place ? Color.accentColor.opacity(0.13) : Color.clear)
@@ -292,6 +302,11 @@ struct Inspector: View {
                         LabeledContent(tr("pane.size"),value:e.bytes)
                         LabeledContent(tr("inspector.modified"),value:e.modified)
                         if !e.tags.isEmpty { Text(e.tags.joined(separator:", ")) }
+                        if let attrs = e.sshAttributes {
+                            LabeledContent(tr("ssh.permissions"),value:attrs.permissions)
+                            if let uid = attrs.owner { LabeledContent(tr("ssh.owner"),value:String(uid)) }
+                            if let gid = attrs.group { LabeledContent(tr("ssh.group"),value:String(gid)) }
+                        }
                         Text(e.id).textSelection(.enabled).foregroundStyle(.secondary)
                     }.padding(.horizontal,12)
                 } else { Text(tr("inspector.empty")).foregroundStyle(.secondary) }

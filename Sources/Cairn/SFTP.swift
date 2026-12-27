@@ -79,10 +79,10 @@ final class SFTPClient {
     private var serial: UInt32 = 0
     var live: Bool { transport.live }
 
-    convenience init(_ authority: String, interrupt: @escaping () throws -> Void) throws {
+    convenience init(_ authority: String, control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
         let address = try SSHAddress(authority)
         guard address.authority == authority else { throw Problem(tr("ssh.invalid")) }
-        try self.init(transport:SSHTransport(executable:"/usr/bin/ssh",arguments:address.arguments,interrupt:interrupt))
+        try self.init(transport:SSHTransport(executable:"/usr/bin/ssh",arguments:address.arguments,control:control,interrupt:interrupt))
     }
 
     init(transport: SSHTransport) throws {
@@ -137,12 +137,18 @@ final class SFTPClient {
         } catch SFTPError.status(2,_) { return nil }
     }
 
-    func list(_ folder: Place, hidden: Bool) throws -> [Entry] {
+    func checkFolder(_ path: String) throws {
+        var opened = try request(11,field(path),reply:102)
+        try close(field(opened.bytes()))
+    }
+
+    func list(_ folder: Place, hidden: Bool, control: TransferControl? = nil) throws -> [Entry] {
         var opened = try request(11,field(folder.path),reply:102)
         let handle = try field(opened.bytes())
         defer { _ = try? close(handle) }
         var items = [Entry](), seen = Set<String>()
         while true {
+            try control?.checkpoint()
             var p: SFTPReader
             do { p = try request(12,handle,reply:104) }
             catch SFTPError.status(1,_) { break }
@@ -223,21 +229,37 @@ final class SFTPClient {
         var offset: Int64 = 0
         var pending = [UInt32:Int]()
         func acknowledge() throws {
-            let (id,_) = try receive(101)
-            guard let count = pending.removeValue(forKey:id) else { throw SFTPError.malformed }
+            var reply = try packet()
+            guard try reply.byte() == 101, let count = try pending.removeValue(forKey:reply.int()) else {
+                throw SFTPError.malformed
+            }
+            let status = try reply.int()
+            guard status == 0 else { throw SFTPError.status(status,try reply.string()) }
             progress(count)
         }
-        try produce { block in
-            try control.checkpoint()
-            guard !block.isEmpty, block.count <= 32768, Int64(block.count) <= size-offset else {
-                throw Problem(tr("error.changed",["name":path]))
+        do {
+            try produce { block in
+                try control.checkpoint()
+                guard !block.isEmpty, block.count <= 32768, Int64(block.count) <= size-offset else {
+                    throw Problem(tr("error.changed",["name":path]))
+                }
+                let id = try send(6,handle + number(UInt64(offset)) + field(block))
+                pending[id] = block.count
+                offset += Int64(block.count)
+                if pending.count == 8 { try acknowledge() }
             }
-            let id = try send(6,handle + number(UInt64(offset)) + field(block))
-            pending[id] = block.count
-            offset += Int64(block.count)
-            if pending.count == 8 { try acknowledge() }
+            while !pending.isEmpty { try acknowledge() }
+        } catch {
+            // Keep the channel aligned for CLOSE and removal of the staged
+            // files when the source fails or cancellation interrupts a batch.
+            while !pending.isEmpty {
+                do { try acknowledge() }
+                catch SFTPError.status { continue }
+                catch { break }
+            }
+            try? close(handle)
+            throw error
         }
-        while !pending.isEmpty { try acknowledge() }
         try close(handle)
         guard offset == size else { throw Problem(tr("error.changed",["name":path])) }
     }

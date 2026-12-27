@@ -43,6 +43,7 @@ final class TransferControl: @unchecked Sendable {
     private var suspended = false
     private var progress = TransferProgress()
 
+    var isCancelled: Bool { condition.withLock { cancelled } }
     var snapshot: TransferProgress { condition.withLock { progress } }
 
     func update(_ value: TransferProgress) {

@@ -23,7 +23,11 @@ enum SFTPTransfer {
     }
 
     static func run(_ item: Transfer, _ control: TransferControl,
-                    connect: (String) throws -> SFTPClient = { try SFTPClient($0) { try Task.checkCancellation() } }) throws {
+                    connect: ((String) throws -> SFTPClient)? = nil) throws {
+        func openSession(_ authority: String) throws -> SFTPClient {
+            if let connect { return try connect(authority) }
+            return try SFTPClient(authority,control:control) { try Task.checkCancellation() }
+        }
         let source = item.source, target = item.destination
         guard (source.remote == nil || source.isSSH), (target.remote == nil || target.isSSH) else {
             throw Problem(tr("ssh.mixed"))
@@ -32,10 +36,10 @@ enum SFTPTransfer {
             throw Problem(tr("error.destination"))
         }
         try control.checkpoint()
-        let input = try source.remote.map(connect)
+        let input = try source.remote.map(openSession)
         let output = try target.remote.map { authority in
             if item.moving, authority == source.remote, let input { return input }
-            return try connect(authority)
+            return try openSession(authority)
         }
         if let output {
             guard try output.stat(target.path) == nil else { throw Problem(tr("error.exists",["name":target.title])) }
@@ -65,7 +69,7 @@ enum SFTPTransfer {
             }
             let prefix = relative.isEmpty ? "" : relative + "/"
             if let input {
-                for child in try input.list(file,hidden:true) {
+                for child in try input.list(file,hidden:true,control:control) {
                     try visit(child.place,relative:prefix + child.name,known:child.sshAttributes,depth:depth+1)
                 }
             } else {

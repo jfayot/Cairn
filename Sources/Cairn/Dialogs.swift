@@ -7,7 +7,6 @@ struct DialogView: View {
     @State private var replace = ""
     @State private var prefix = ""
     @State private var content = false
-    @State private var profiles = [String]()
     @State private var warning = ""
     @State private var original: Data?
     @State private var text = ""
@@ -15,6 +14,7 @@ struct DialogView: View {
     @FocusState private var focus: Bool
     var body: some View {
         if type == .help { HelpGuide() }
+        else if type == .connect { Connections() }
         else if type == .gitStatus || type == .gitDiff || type == .commit {
             GitSheet(folder:app.active.current, file:type == .gitDiff ? app.editing?.place : nil,
                      focusCommit:type == .commit)
@@ -37,7 +37,6 @@ struct DialogView: View {
                         Toggle(tr("search.contents"),isOn:$content).disabled(app.active.current.remote != nil)
                         Text(tr("search.limit")).foregroundStyle(.secondary)
                     }
-                    if type == .connect { connections }
                     if type == .tag { Text(tr("tags.hint")) }
                 }
                 if !warning.isEmpty { Text(warning).foregroundStyle(.orange).textSelection(.enabled).lineLimit(5) }
@@ -73,24 +72,6 @@ struct DialogView: View {
             List(pairs ?? [],id:\.0) { pair in
                 HStack { Text(pair.0.title).help(pair.0.id); Spacer(); Image(systemName:"arrow.right"); Text(pair.1.title).help(pair.1.id) }
             }.frame(height:170)
-        }
-    }
-    var connections: some View {
-        VStack(alignment:.leading,spacing:9) {
-            Text(tr("connect.mount"))
-            Divider()
-            Text(tr("connect.profiles")).font(.headline)
-            if profiles.isEmpty {
-                Text(tr("connect.setup"))
-                Text("brew install rclone\nrclone config").font(.body.monospaced()).textSelection(.enabled)
-            } else {
-                Picker(tr("toolbar.connect"),selection:Binding(get:{app.input},set:{app.input = $0})) {
-                    Text(tr("connect.choose")).tag("")
-                    ForEach(profiles,id:\.self) { Text($0).tag($0 + ":/") }
-                }.help(tr("connect.choose"))
-            }
-        }.task {
-            profiles = await Task.detached { (try? Tool.remotes()) ?? [] }.value
         }
     }
     var editor: some View {
@@ -132,7 +113,7 @@ struct DialogView: View {
                 }
             }
         case .path:
-            let path = (value as NSString).expandingTildeInPath
+            let path = root.isSSH ? value : (value as NSString).expandingTildeInPath
             pane.go(path.hasPrefix("/") ? Place(path,on:pane.current.remote) : root.child(path))
         case .workspace: app.saveSpace(value)
         case .multi:
@@ -142,16 +123,6 @@ struct DialogView: View {
                 for (src,dest) in pairs { try Storage.transfer(src,to:dest,moving:true) }
             }
         case .search: pane.refresh(query:value,content:content)
-        case .connect:
-            if let url = URL(string:value), ["smb","afp","https","http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil, url.password == nil {
-                app.work(tr("log.mount"),refreshAfter:false,{
-                    let script = "on run argv\nset v to mount volume (item 1 of argv)\nreturn POSIX path of v\nend run"
-                    return String(decoding:try Tool.run("/usr/bin/osascript",["-e",script,value]),as:UTF8.self).trimmingCharacters(in:.newlines)
-                }) { path in if path.hasPrefix("/") { pane.go(Place(path)) } }
-            } else if let colon = value.firstIndex(of:":"), profiles.contains(String(value[..<colon])) {
-                let path = String(value[value.index(after:colon)...])
-                pane.go(Place(path.hasPrefix("/") ? path : "/" + path,on:String(value[..<colon])))
-            } else { throw Problem(tr("error.address")) }
         case .tag:
             let tags = value.split(separator:",").map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }
             app.work(tr("log.tags")) {
@@ -173,7 +144,7 @@ struct DialogView: View {
                 try Storage.saveText(bytes,to:file.place,original:original)
             }) { app.dialog = nil }
             return
-        case .compare,.diff,.archive,.quick,.help,.gitStatus,.gitDiff,.commit: break
+        case .connect,.compare,.diff,.archive,.quick,.help,.gitStatus,.gitDiff,.commit: break
         }
         app.dialog = nil
     }

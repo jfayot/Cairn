@@ -40,7 +40,7 @@ struct PaneView: View {
                 .overlay { if dropping { RoundedRectangle(cornerRadius:7).stroke(Color.accentColor,lineWidth:3) } }
                 .dropDestination(for:URL.self) { urls,_ in
                     let root = pane.current
-                    let items = urls.filter(\.isFileURL).map { (Place($0.path),root.child($0.lastPathComponent)) }
+                    let items = urls.compactMap { app.dragSource($0) }.map { ($0,root.child($0.title)) }
                     app.enqueue(items)
                     return !items.isEmpty
                 } isTargeted: { dropping = $0 }
@@ -174,7 +174,7 @@ struct PaneView: View {
             ForEach(items) { entry in
                 // A drag gesture on the name cell can swallow mouseUp before the table selects the row.
                 TableRow(entry).itemProvider {
-                    entry.place.url.map { NSItemProvider(object:$0 as NSURL) }
+                    app.dragProvider(entry)
                 }
             }
         }.font(.system(size:density.listFont)).tableStyle(.inset(alternatesRowBackgrounds:true))
@@ -221,7 +221,7 @@ struct PaneView: View {
                             pane.selection = [e.id]
                         }
                     }
-                    .onDrag { e.place.url.map { NSItemProvider(object:$0 as NSURL) } ?? NSItemProvider() }
+                    .onDrag { app.dragProvider(e) ?? NSItemProvider() }
                     .contextMenu { FileMenu(pane:pane,ids:[e.id]) }
                     .help(e.id)
                 }
@@ -294,13 +294,16 @@ struct FileMenu: View {
                 Button(tr("menu.toggleFavorite")) { app.bookmark(item.place) }
             } else {
                 Button(tr("menu.quickLook")) { select(); app.previewItem() }
-                Button(tr("menu.edit")) { select(); app.show(.edit) }
+                if !item.place.isSSH { Button(tr("menu.edit")) { select(); app.show(.edit) } }
             }
             Divider()
             Button(tr("menu.rename")) { select(); app.show(ids.count == 1 ? .rename : .multi,item.name) }
             Button(tr("menu.copyPath")) { select(); app.clipboard(paths:true) }
             if app.dual {
-                Button(tr("menu.copyToOther")) { select(); app.send(false) }
+                let destination = (pane === app.left ? app.right : app.left).current
+                let copyLabel = item.place.isSSH && destination.remote == nil ? tr("ssh.download") :
+                    (item.place.remote == nil && destination.isSSH ? tr("ssh.upload") : tr("menu.copyToOther"))
+                Button(copyLabel) { select(); app.send(false) }
                 Button(tr("menu.moveToOther")) { select(); app.send(true) }.disabled(pane.current.remote != (pane === app.left ? app.right : app.left).current.remote)
             }
             if let url = item.place.url {

@@ -5,6 +5,8 @@ import Testing
 @Test func sshAddressAndAliases() throws {
     let a = try SSHAddress("sftp://dev@hercule:2222/opt/Mon%20projet")
     #expect(a.authority == "sftp://dev@hercule:2222")
+    #expect(a.urlString == "sftp://dev@hercule:2222/opt/Mon%20projet")
+    #expect(try SSHAddress("ssh://lab/a%23b%3Fc").urlString == "sftp://lab/a%23b%3Fc")
     #expect(a.path == "/opt/Mon projet")
     #expect(a.arguments.suffix(3) == ["--","hercule","sftp"])
     #expect(a.arguments.contains("-oStrictHostKeyChecking=yes"))
@@ -50,6 +52,7 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
     try data.write(to:source.child("data #1").url!)
     try s.write(source.child(".hidden"),"abc")
     let client = try localSFTP(s.dir)
+    try client.checkFolder(s.a.path)
     #expect(try client.realPath(".") == s.dir.resolvingSymlinksInPath().path)
     let control = TransferControl()
     func run(_ transfer: Transfer) throws {
@@ -94,4 +97,33 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
             return client
         }
     }
+}
+
+
+@Test func sftpInterruptedUploadDrainsWrites() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let client = try localSFTP(s.dir)
+    let stage = s.a.child(".cairn-transfer-test")
+    let control = TransferControl()
+    #expect(throws:CancellationError.self) {
+        try client.upload(stage.path,size:12,executable:false,control:control,created:{},progress:{ _ in }) { write in
+            try write(Data("hello".utf8))
+            try write(Data(" world".utf8))
+            control.cancel()
+            try write(Data("!".utf8))
+        }
+    }
+    // CLOSE and REMOVE must not consume leftover WRITE acknowledgements.
+    try client.discard(stage.path,directory:false)
+    #expect(try client.stat(stage.path) == nil)
+    #expect(try client.list(Place(s.a.path,on:"sftp://lab"),hidden:true).isEmpty)
+}
+
+@Test func sftpRefusesUnsupportedRoutes() throws {
+    let remote = Place("/data",on:"sftp://lab")
+    let cloud = Place("/copy",on:"profile")
+    #expect(throws:Problem.self) { try TransferEngine.run(Transfer(remote,cloud),TransferControl()) }
+    #expect(throws:Problem.self) { try TransferEngine.run(Transfer(cloud,remote),TransferControl()) }
+    #expect(throws:Problem.self) { try TransferEngine.run(Transfer(remote,remote.child("copy")),TransferControl()) }
+    #expect(throws:Problem.self) { try TransferEngine.run(Transfer(remote,Place("/copy"),moving:true),TransferControl()) }
 }

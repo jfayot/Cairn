@@ -1,4 +1,4 @@
-# Cairn 0.5.0
+# Cairn 0.6.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
@@ -15,13 +15,13 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Save your workspace** with tabs and view settings for both panes. Enable session restore to reopen each pane’s active tab and browsing history at launch.
 - **Organize files** with Finder tags. Show hidden items and sort by name, size, modification date or kind.
 - **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
-- **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local files between panes and confirm before moving items to the Trash.
+- **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local and SSH files between panes and confirm before moving items to the Trash.
 - **Rename files in batches** with find and replace, optional prefixes, automatic numbering and a preview of the new names.
 - **[Manage transfers](#managing-transfers)** in Activity. Track bytes, speed and time remaining, pause or cancel individual items, reorder the queue and retry failures.
 - **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
-- **[Connect to remote storage](#connections)** through mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
+- **[Connect to remote storage](#connections)** over SSH with the built-in SFTP client. You can also use mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
 - **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Keep a shell running while you browse and optionally follow a tab’s folder.
 - **Use Git** from the active local folder. Review changes and diffs, stage or unstage files, commit, fetch, pull and push.
 - **Customize the interface** in Settings: English or French menus and tooltips, light, dark or system appearance, icon and row density, the default view for new panes, session restore or startup folders, and sidebar favorites — hide the preset folders you don’t use or remove saved ones. The window layout (panes, sidebar, inspector) is remembered between launches.
@@ -98,7 +98,7 @@ Use **Follow** in the terminal header to choose a folder source.
 - **Active tab** follows tab and pane switches and remembers this setting across launches.
 - **A specific tab** stays pinned even when you browse elsewhere. Closing or replacing that tab turns following off. Pins last for the current session.
 
-Following works with local folders and mounted shares. It pauses on rclone locations and resumes on return to a local folder. The shell switches to the latest requested folder at an empty prompt, including while folded. An editor, a running command or an unfinished line delays the switch. Using `cd` in the shell leaves your tabs alone and takes effect until the followed tab changes folder or you select another source.
+Following works with local folders and mounted shares. It pauses on SSH and rclone locations and resumes on return to a local folder. The shell switches to the latest requested folder at an empty prompt, including while folded. An editor, a running command or an unfinished line delays the switch. Using `cd` in the shell leaves your tabs alone and takes effect until the followed tab changes folder or you select another source.
 
 While the terminal has focus, Tab completes commands and Control-P recalls shell history. Use ⌘C and ⌘V to copy and paste, and Control-C to interrupt a command. The toolbar’s Terminal icon still opens Terminal.app.
 
@@ -111,11 +111,11 @@ Click **Activity** in the toolbar or open **Inspector → Activity**. Each selec
 - **Retry** starts a fresh attempt at the original paths. Existing destinations are refused. If an item fails, the rest of the queue continues. Check the destination before retrying a remote transfer because a server may retain a partially copied directory.
 - **History** saves the 200 most recent outcomes, dates, byte counts and paths on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Quitting with unfinished work prompts you to cancel it. A relaunch restores history only.
 
-Local copies, including those on mounted shares, and rclone downloads check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item without replacing existing files. Local moves use a same-volume rename. Use Copy for moves between volumes.
+Local copies, including those on mounted shares, and downloads from SSH or rclone check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item without replacing existing files. Local moves use a same-volume rename. Use Copy for moves between volumes.
 
-Choose **… → Verify new local copies (SHA-256)** before queuing a copy to compare regular file contents, folder entries and symbolic link targets before publishing. Verification adds a read of both trees and excludes extended attributes, moves and rclone transfers. The option is off by default.
+Choose **… → Verify new local copies (SHA-256)** before queuing a copy to compare regular file contents, folder entries and symbolic link targets before publishing. Verification adds a read of both trees and excludes extended attributes, moves and transfers involving SSH or rclone. The option is off by default.
 
-Progress shows logical bytes for the active item. A rename or an APFS clone can finish immediately. Remote progress depends on the statistics rclone supplies. A long pause can cause a network timeout. For remote destinations Cairn checks for existing names and requests immutable transfers, but cannot roll back files already received by the server.
+Progress shows logical bytes for the active item. A rename or an APFS clone can finish immediately. For SFTP, Cairn counts bytes written locally or acknowledged by the server. For rclone, progress depends on the statistics the tool supplies. Cairn requests immutable copies from rclone and cannot roll back files already received by that service. A long pause can cause a network timeout.
 
 ## Comparing and syncing folders
 
@@ -135,6 +135,21 @@ Mounted drives are available immediately. For a NAS, press ⌘K and try `smb://s
 
 To disconnect a network share, click **⏏** beside its name in **Locations** or right-click it and choose **Disconnect**. This unmounts the selected share for all apps on the Mac. Other shares on the same server stay connected. If macOS reports that the share is busy, close open files and try again.
 
+### SFTP over SSH
+
+Cairn uses the OpenSSH client installed with macOS. The server must support SFTP v3. No extra software or filesystem mount is required.
+
+1. Set up a key or load it into your SSH agent. For a new host, connect once with `sftp` in Terminal and verify the host fingerprint with the administrator before accepting it. Cairn requires a trusted host key and disables password and passphrase prompts. If a key changes, verify the change with the administrator before updating your trusted hosts.
+2. Press ⌘K and choose an alias from `~/.ssh/config`, enter a URL or expand **SSH / SFTP connection details**. Use `sftp://lab` to open your remote home folder, `sftp://lab/` for the server root or `sftp://user@server.example.org:2222/opt/data` for a specific directory. OpenSSH applies settings such as `IdentityFile` and `ProxyJump`. You can also enter an alias from an included config file by hand.
+3. Choose **Test Connection** to check access to the folder. Select **Add this folder to Favorites** if desired, then **Connect**. The menu remembers the last ten successful addresses on this Mac. Choose **Clear Recent Connections** to remove them. Favorites and transfer history are managed separately.
+4. Open another folder in the opposite pane. Drag files or folders between panes or select them and press ⇧⌘C. **Activity** manages uploads, downloads and copies between SSH folders. Server-to-server copies stream through your Mac. You can keep browsing during a transfer.
+
+Browse in either pane or the folder tree, create folders, rename items or move them within the same connection. The inspector shows Unix permissions and numeric owner and group IDs when available. Quick Look downloads a temporary copy. Download a local copy to edit a file. The integrated terminal stays local. To disconnect, finish or remove transfers involving the server and click **⏏** in **Locations**. Affected tabs return to Home.
+
+Copies include hidden entries and empty directories. Use UTF-8 filenames and regular files or directories. A symbolic link or special file stops that copy. New files request owner-only permissions and retain the owner's execute bit. File timestamps are preserved when supported. Copies use temporary staging paths and refuse existing destinations. An interrupted connection may leave a hidden `.cairn-transfer-` item on the server. Check before retrying. To copy between a native SSH folder and an rclone profile, use a local folder in between.
+
+### Optional rclone profiles
+
 Optional remote profiles require a recent version of rclone in `/opt/homebrew/bin` or `/usr/local/bin`.
 
 ```sh
@@ -146,7 +161,7 @@ Set up an SFTP, FTP(S), WebDAV, Google Drive, OneDrive or Dropbox profile. Press
 
 Open rclone profiles appear in **Locations** with a trailing colon, such as `lab:`. **Disconnect** returns all tabs using that profile to Home. The profile, credentials and favorites remain available for reconnecting. Finish active operations and complete or remove queued transfers for the location first.
 
-Opening a remote file in an external app creates a temporary copy. To save text changes back to the server, choose **Edit Text…** from the context menu. Copies may remain until macOS cleans up temporary files. Moving files across file systems and sending files to the Trash through rclone are disabled. Remote services have yet to be tested against live servers.
+Opening an rclone file in an external app creates a temporary copy. To save text changes back to the server, choose **Edit Text…** from the context menu. Copies may remain until macOS cleans up temporary files. Moving files across file systems and sending files to the Trash through rclone are disabled.
 
 ## Development
 
@@ -160,7 +175,9 @@ Use full Xcode with Swift 6.2 or later. Open `Package.swift` in Xcode or use the
 open dist/Cairn.app
 ```
 
-The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle.
+The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle. The tag must match the app version. A nonempty `releases/v<version>.md` supplies the release description when present. Otherwise GitHub generates the notes.
+
+The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers. It needs no network listener, SSH credentials or changes to your configuration.
 
 Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate invisible windows and use temporary folders to check selection in both panes and tree navigation.
 
@@ -175,6 +192,7 @@ CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
+- `Connections.swift` handles connection setup. `SSH.swift` manages OpenSSH processes, `SFTP.swift` implements the protocol and `SFTPTransfer.swift` streams files and folders.
 - `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
 - `Browser.swift` manages panes and tabs. `FolderTree.swift` manages the sidebar tree.
 - `TransferManager.swift` schedules transfers and saves history. `TransferEngine.swift` performs the work and `TransferInspector.swift` provides Activity and Dock progress.

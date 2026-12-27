@@ -14,6 +14,12 @@ struct SSHAddress: Equatable, Sendable {
         return "sftp://" + (user.map { $0 + "@" } ?? "") + address + (port.map { ":\($0)" } ?? "")
     }
 
+    var urlString: String {
+        var parts = URLComponents()
+        parts.path = path ?? ""
+        return authority + parts.percentEncodedPath
+    }
+
     init(_ input: String) throws {
         let value = input.trimmingCharacters(in:.whitespacesAndNewlines)
         let invalid = Problem(tr("ssh.invalid"))
@@ -83,10 +89,12 @@ final class SSHTransport {
     private let input = Pipe()
     private let output = Pipe()
     private let log: FileHandle
+    private let control: TransferControl?
     private let interrupt: () throws -> Void
     var live: Bool { child.isRunning }
 
-    init(executable: String, arguments: [String], interrupt: @escaping () throws -> Void) throws {
+    init(executable: String, arguments: [String], control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
+        self.control = control
         self.interrupt = interrupt
         let url = fm.temporaryDirectory.appendingPathComponent("cairn-ssh-" + UUID().uuidString)
         let fd = open(url.path,O_CREAT | O_EXCL | O_RDWR,0o600)
@@ -133,6 +141,9 @@ final class SSHTransport {
                 guard p.revents & events != 0 else { throw failure() }
                 return
             }
+            // Let an immediately responsive peer drain pending replies and
+            // remove the stage. A stalled peer must not hold up the queue.
+            if n == 0 && control?.isCancelled == true { throw CancellationError() }
             if n < 0 && errno != EINTR { throw failure() }
         }
     }
@@ -238,6 +249,7 @@ final class SSHConnections: @unchecked Sendable {
             let path = try session.realPath(address.path ?? ".")
             let place = Place(path,on:address.authority)
             guard try session.stat(path)?.directory == true else { throw Problem(tr("ssh.folder")) }
+            try session.checkFolder(path)
             return place
         }
     }
