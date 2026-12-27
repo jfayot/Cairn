@@ -23,6 +23,7 @@ struct SFTPReader {
     private let data: Data
     private var offset = 0
     init(_ data: Data) { self.data = data }
+    var atEnd: Bool { offset == data.count }
     mutating func take(_ n: Int) throws -> Data {
         guard n >= 0, n <= data.count - offset else { throw SFTPError.malformed }
         defer { offset += n }
@@ -77,6 +78,8 @@ struct SFTPAttributes: Hashable, Sendable {
 final class SFTPClient {
     private let transport: SSHTransport
     private var serial: UInt32 = 0
+    private var extensionsV1 = Set<String>()
+    var supportsAtomicSave: Bool { extensionsV1.contains("posix-rename@openssh.com") }
     var live: Bool { transport.live }
 
     convenience init(_ authority: String, control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
@@ -90,6 +93,10 @@ final class SFTPClient {
         try transport.send(field(Data([1]) + uint(3)))
         var reply = try packet()
         guard try reply.byte() == 2, try reply.int() == 3 else { throw SFTPError.malformed }
+        while !reply.atEnd {
+            let name = try reply.string()
+            if try reply.bytes() == Data("1".utf8) { extensionsV1.insert(name) }
+        }
     }
 
     private func packet() throws -> SFTPReader {
@@ -179,6 +186,23 @@ final class SFTPClient {
         try request(9,field(path) + uint(8) + uint(date) + uint(date))
     }
 
+    // Keep overwrite semantics separate from RENAME used by the transfer manager.
+    // The editor alone can publish a replacement after checking its original.
+    fileprivate func replaceForEdit(_ stage: String, _ path: String) throws {
+        guard supportsAtomicSave else { throw Problem(tr("ssh.atomicRequired")) }
+        try request(200,field("posix-rename@openssh.com") + field(stage) + field(path))
+    }
+
+    fileprivate func setMode(_ bits: UInt32, at path: String) throws {
+        let changes = field(path) + uint(4) + uint(bits)
+        if extensionsV1.contains("lsetstat@openssh.com") {
+            try request(200,field("lsetstat@openssh.com") + changes)
+        } else {
+            // SFTP v3 has no no-follow flag. Callers must lstat immediately before SETSTAT.
+            try request(9,changes)
+        }
+    }
+
     private func openFile(_ path: String, write: Bool, executable: Bool = false) throws -> Data {
         // WRITE | CREAT | EXCL, with owner-only permissions for new payloads.
         let flags = write ? uint(0x2a) + uint(4) + uint(executable ? 0o700 : 0o600) : uint(1) + uint(0)
@@ -262,5 +286,72 @@ final class SFTPClient {
         }
         try close(handle)
         guard offset == size else { throw Problem(tr("error.changed",["name":path])) }
+    }
+}
+
+// The editor holds its snapshot in memory. A file can change without changing
+// its length or its one-second SFTP modification time, so compare bytes too.
+struct SSHDocument: Equatable, Sendable {
+    static let limit = 4_194_304
+    let place: Place
+    let attributes: SFTPAttributes
+    let bytes: Data
+}
+
+extension SFTPClient {
+    func document(_ file: Place) throws -> SSHDocument {
+        guard supportsAtomicSave else { throw Problem(tr("ssh.atomicRequired")) }
+        guard file.isSSH, let attrs = try stat(file.path), attrs.regular,
+              let size = attrs.size, (0...Int64(SSHDocument.limit)).contains(size) else {
+            throw Problem(tr("error.editSize"))
+        }
+        guard let mode = attrs.mode, mode & 0o7000 == 0 else { throw Problem(tr("ssh.editMode")) }
+        var bytes = Data()
+        try download(file.path,size:size,control:TransferControl()) { bytes.append($0) }
+        guard bytes.count == size, try stat(file.path) == attrs else { throw Problem(tr("error.editChanged")) }
+        guard !bytes.contains(0), String(data:bytes,encoding:.utf8) != nil else { throw Problem(tr("error.encoding")) }
+        return SSHDocument(place:file,attributes:attrs,bytes:bytes)
+    }
+
+    func save(_ bytes: Data, replacing original: SSHDocument) throws {
+        guard supportsAtomicSave else { throw Problem(tr("ssh.atomicRequired")) }
+        guard bytes.count <= SSHDocument.limit else { throw Problem(tr("error.editSize")) }
+        guard !bytes.contains(0), String(data:bytes,encoding:.utf8) != nil else { throw Problem(tr("error.encoding")) }
+        let file = original.place, attrs = original.attributes
+        guard file.isSSH, attrs.regular, let mode = attrs.mode, mode & 0o7000 == 0,
+              try stat(file.path) == attrs else { throw Problem(tr("error.editChanged")) }
+        if bytes == original.bytes { return }
+        let stage = file.parent.child(".cairn-edit-" + UUID().uuidString)
+        var created = false
+        defer { if created { try? discard(stage.path,directory:false) } }
+        try upload(stage.path,size:Int64(bytes.count),executable:false,control:TransferControl(),
+                   created:{ created = true },progress:{ _ in }) { write in
+            for i in stride(from:0,to:bytes.count,by:32768) {
+                try write(bytes.subdata(in:i..<min(i+32768,bytes.count)))
+            }
+        }
+        guard let staged = try stat(stage.path), staged.regular, staged.size == Int64(bytes.count),
+              staged.owner == attrs.owner, staged.group == attrs.group else { throw Problem(tr("ssh.editMode")) }
+        // Confirm the payload while the staging file is still private.
+        guard try document(stage).bytes == bytes else { throw Problem(tr("transfer.mismatch",["name":file.title])) }
+        guard try document(file) == original else { throw Problem(tr("error.editChanged")) }
+        if staged.mode != mode { try changePermissions(mode & 0o777,at:stage,expected:staged) }
+        guard try stat(file.path) == attrs else { throw Problem(tr("error.editChanged")) }
+        try replaceForEdit(stage.path,file.path)
+        created = false
+    }
+
+    func changePermissions(_ bits: UInt32, at file: Place, expected: SFTPAttributes) throws {
+        guard file.isSSH, file.path != "/", bits <= 0o777, expected.regular || expected.directory,
+              let mode = expected.mode, let current = try stat(file.path), current == expected else {
+            throw Problem(tr("ssh.modeChanged"))
+        }
+        let desired = (mode & 0o7000) | bits
+        if mode & 0o7777 == desired { return }
+        try setMode(desired,at:file.path)
+        guard let after = try stat(file.path), after.mode == ((mode & ~UInt32(0o777)) | bits),
+              after.owner == expected.owner, after.group == expected.group else {
+            throw Problem(tr("ssh.modeUnconfirmed"))
+        }
     }
 }

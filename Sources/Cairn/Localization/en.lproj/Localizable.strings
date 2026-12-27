@@ -240,11 +240,11 @@
 "guide.connect" = "Connections";
 "guide.connectText" = "Choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. In Locations, click ⏏ to disconnect a network share or unmount removable media.";
 "guide.profilesText" = "For optional rclone profiles, run rclone config in Terminal. Choose a saved profile in Connect. Disconnecting it in Locations returns its tabs to Home and keeps the profile for later.";
-"guide.remoteText" = "Opening an rclone file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text. Native SSH files open in Quick Look.";
+"guide.remoteText" = "Right-click a UTF-8 file up to 4 MB and choose Edit Text to save changes to SSH or rclone. SSH saves require atomic replacement. Cairn checks for changes before saving and keeps the draft open on failure. Use Copy Draft to keep your work. Quick Look uses a temporary copy.";
 "guide.git" = "Git and Terminal";
 "guide.gitText" = "Choose Git → Status & Changes to review the entire local repository. Select a file to see its diff, or right-click a file in a pane and choose Git Diff. Show Git status in Settings controls file badges.";
 "guide.commitText" = "Stage or unstage selected files. A file with additional edits appears in both lists. Enter a message and press ⌘↩ to commit all staged changes. Fetch updates branch counts, Pull fast-forwards and Push publishes commits.";
-"guide.terminalText" = "Click the Terminal icon in the toolbar to open a shell in the active local folder.";
+"guide.terminalText" = "The toolbar’s Terminal button and ⇧⌘T open Terminal.app for local folders or a built-in SSH terminal for remote SSH folders.";
 
 /* Search */
 "search.contents" = "Search inside local UTF-8 text files smaller than 4 MB";
@@ -441,7 +441,6 @@
 "ssh.protocol" = "Invalid or unsupported SFTP response. This connection requires SFTP version 3 and UTF-8 filenames.";
 "ssh.status" = "SFTP error {code} — {message}";
 "ssh.folder" = "Choose a remote folder to open.";
-"ssh.localEdit" = "Download the SSH file before editing it.";
 "ssh.mixed" = "To copy between SSH and an rclone profile, copy to a local folder first.";
 "ssh.special" = "SFTP transfers cannot follow links or copy special files such as “{name}”.";
 "ssh.address" = "Server address";
@@ -466,4 +465,32 @@
 "ssh.upload" = "Upload to Other Pane";
 "guide.ssh" = "SFTP over SSH";
 "guide.sshText" = "Press ⌘K and enter sftp://user@host:2222/path or choose an OpenSSH alias from the menu. Omit the path to open your remote home. Use a slash for the server root. Cairn uses trusted hosts and keys from OpenSSH. Verify new hosts in Terminal first. Test Connection checks the folder without opening a tab.";
-"guide.sshTransfers" = "Browse remote folders in either pane or the tree. Drag files between panes or press ⇧⌘C. Activity shows progress and retries. Moves stay on the same connection. Download files to edit them. Links and special files cannot be copied. Disconnect with ⏏ after transfers finish.";
+"guide.sshTransfers" = "Drag files between panes or press ⇧⌘C. Activity shows progress and retries. Moves stay on the same connection. Links and special files cannot be copied. Finish transfers and close that server’s terminals before disconnecting with ⏏.";
+
+/* SSH sessions, editing and permissions */
+"guide.sshTerminal" = "In an SSH folder, press ⇧⌘T to open an interactive shell there. Switch sessions in the terminal header. Each session keeps its own directory as you browse. Folding keeps it running. The server must allow shell access.";
+"guide.sshMode" = "Right-click one remote file or folder to edit its read, write and execute permissions. Use the checkboxes or enter three octal digits. For folders, execute means permission to enter the folder. Changes apply only to that item.";
+"ssh.atomicRequired" = "This server does not support atomic replacement. Download the file to edit a local copy.";
+"ssh.editMode" = "Cairn cannot preserve this file’s ownership or permissions. Edit a local copy instead.";
+"ssh.editNotice" = "Save replaces the file on the server. File permissions are preserved. Extended attributes, ACLs and hard links may change.";
+"ssh.copyDraft" = "Copy Draft";
+"ssh.openTerminal" = "Open SSH Terminal";
+"ssh.closeTerminal" = "Close SSH Terminal";
+"ssh.closeFirst" = "Close the SSH terminals for {name} before disconnecting.";
+"ssh.closeWarning" = "Close the session opened in {name}? Running commands may stop.";
+"ssh.sessions" = "Terminal sessions";
+"ssh.localShell" = "Local Mac";
+"ssh.chmod" = "Change Permissions…";
+"ssh.modeOwner" = "Owner";
+"ssh.modeGroup" = "Group";
+"ssh.modeOther" = "Others";
+"ssh.read" = "Read";
+"ssh.write" = "Write";
+"ssh.execute" = "Execute";
+"ssh.traverse" = "Traverse";
+"ssh.octal" = "Octal";
+"ssh.badOctal" = "Enter three digits from 0 to 7.";
+"ssh.modeWas" = "Current mode {mode}";
+"ssh.modeNote" = "Only this item will change. Special bits are preserved. Removing your own access may prevent you from reopening it.";
+"ssh.modeChanged" = "The item changed or cannot be modified. Refresh the folder and check its permissions.";
+"ssh.modeUnconfirmed" = "The server did not confirm the requested permissions. Refresh the folder to check them.";

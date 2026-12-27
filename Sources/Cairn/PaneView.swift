@@ -294,10 +294,14 @@ struct FileMenu: View {
                 Button(tr("menu.toggleFavorite")) { app.bookmark(item.place) }
             } else {
                 Button(tr("menu.quickLook")) { select(); app.previewItem() }
-                if !item.place.isSSH { Button(tr("menu.edit")) { select(); app.show(.edit) } }
+                Button(tr("menu.edit")) { select(); app.show(.edit) }
+                    .disabled(ids.count != 1 || item.link || (item.place.isSSH && item.sshAttributes?.regular != true))
             }
             Divider()
             Button(tr("menu.rename")) { select(); app.show(ids.count == 1 ? .rename : .multi,item.name) }
+            if item.canSetPermissions {
+                Button(tr("ssh.chmod")) { select(); app.show(.permissions) }.disabled(ids.count != 1)
+            }
             Button(tr("menu.copyPath")) { select(); app.clipboard(paths:true) }
             if app.dual {
                 let destination = (pane === app.left ? app.right : app.left).current

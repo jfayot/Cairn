@@ -101,6 +101,8 @@ struct HelpGuide: View {
         case .connect:
             paragraph(tr("guide.ssh"),tr("guide.sshText"))
             paragraph(tr("guide.transfers"),tr("guide.sshTransfers"))
+            paragraph(tr("ssh.openTerminal"),tr("guide.sshTerminal"))
+            paragraph(tr("ssh.chmod"),tr("guide.sshMode"))
             paragraph(tr("sidebar.locations"),tr("guide.connectText"))
             paragraph(tr("connect.profiles"),tr("guide.profilesText"))
             paragraph(tr("dialog.edit"),tr("guide.remoteText"))

@@ -240,11 +240,11 @@
 "guide.connect" = "Connexions";
 "guide.connectText" = "Cliquez sur Connexion et saisissez une adresse SMB, AFP ou WebDAV, par exemple smb://serveur/partage. Dans Emplacements, cliquez sur ⏏ pour déconnecter un partage réseau ou démonter un volume amovible.";
 "guide.profilesText" = "Pour les profils rclone facultatifs, exécutez rclone config dans Terminal. Sélectionnez un profil dans Connexion. Déconnecter ce profil dans Emplacements ramène ses onglets au dossier personnel et conserve le profil.";
-"guide.remoteText" = "L’ouverture d’un fichier rclone crée une copie temporaire. Pour enregistrer les changements sur le serveur, faites un clic droit et choisissez Modifier le texte. Les fichiers SSH natifs s’ouvrent dans Coup d’œil.";
+"guide.remoteText" = "Faites un clic droit sur un fichier UTF-8 de 4 Mo maximum et choisissez Modifier le texte pour l’enregistrer via SSH ou rclone. L’enregistrement SSH nécessite un remplacement atomique. Cairn vérifie les conflits et garde le brouillon ouvert en cas d’échec. Utilisez Copier le brouillon pour le conserver. Coup d’œil utilise une copie temporaire.";
 "guide.git" = "Git et Terminal";
 "guide.gitText" = "Choisissez Git → État et modifications pour examiner tout le dépôt local. Sélectionnez un fichier pour voir ses différences ou faites un clic secondaire sur un fichier dans un volet et choisissez Diff Git. Le réglage Afficher les statuts Git contrôle les indicateurs des fichiers.";
 "guide.commitText" = "Indexez ou désindexez les fichiers sélectionnés. Un fichier modifié après indexation figure dans les deux listes. Saisissez un message et appuyez sur ⌘↩ pour valider tous les changements indexés. Fetch actualise les compteurs, Pull effectue une avance rapide et Push publie les commits.";
-"guide.terminalText" = "Cliquez sur l’icône de Terminal dans la barre d’outils pour ouvrir un terminal dans le dossier local actif.";
+"guide.terminalText" = "Le bouton Terminal de la barre d’outils et ⇧⌘T ouvrent Terminal.app pour les dossiers locaux ou un terminal SSH intégré pour les dossiers SSH.";
 
 /* Search */
 "search.contents" = "Chercher dans les fichiers texte UTF-8 locaux de moins de 4 Mo";
@@ -441,7 +441,6 @@
 "ssh.protocol" = "Réponse SFTP invalide ou incompatible. Utilisez SFTP version 3 et des noms de fichiers UTF-8.";
 "ssh.status" = "Erreur SFTP {code} — {message}";
 "ssh.folder" = "Choisissez un dossier distant à ouvrir.";
-"ssh.localEdit" = "Téléchargez le fichier SSH avant de le modifier.";
 "ssh.mixed" = "Pour copier entre SSH et un profil rclone, passez par un dossier local.";
 "ssh.special" = "Les transferts SFTP ne peuvent pas suivre les liens ni copier les fichiers spéciaux comme « {name} ».";
 "ssh.address" = "Adresse du serveur";
@@ -466,4 +465,32 @@
 "ssh.upload" = "Envoyer vers l’autre volet";
 "guide.ssh" = "SFTP via SSH";
 "guide.sshText" = "Appuyez sur ⌘K puis saisissez sftp://utilisateur@hôte:2222/chemin ou choisissez un alias OpenSSH dans le menu. Sans chemin, vous ouvrez votre dossier personnel distant. Une barre oblique indique la racine du serveur. Cairn utilise les hôtes approuvés et les clés OpenSSH. Vérifiez tout nouvel hôte dans Terminal. Tester la connexion vérifie le dossier sans ouvrir d’onglet.";
-"guide.sshTransfers" = "Parcourez les dossiers distants dans chaque volet ou dans l’arborescence. Glissez les fichiers entre les volets ou appuyez sur ⇧⌘C. Activité affiche la progression et permet de réessayer. Les déplacements restent sur la même connexion. Téléchargez les fichiers pour les modifier. La copie des liens et fichiers spéciaux est exclue. Déconnectez-vous avec ⏏ après les transferts.";
+"guide.sshTransfers" = "Glissez les fichiers entre les volets ou appuyez sur ⇧⌘C. Activité affiche la progression et permet de réessayer. Les déplacements restent sur la même connexion. Les liens et fichiers spéciaux sont exclus. Terminez les transferts et fermez les terminaux du serveur avant de le déconnecter avec ⏏.";
+
+/* SSH sessions, editing and permissions */
+"guide.sshTerminal" = "Dans un dossier SSH, appuyez sur ⇧⌘T pour y ouvrir un terminal interactif. Changez de session dans l’en-tête du terminal. Chaque session conserve son propre dossier pendant la navigation et reste active une fois repliée. Le serveur doit autoriser l’accès au shell.";
+"guide.sshMode" = "Faites un clic droit sur un fichier ou un dossier distant pour modifier les droits de lecture, d’écriture et d’exécution. Cochez les cases ou saisissez trois chiffres en base huit. Pour un dossier, le droit d’exécution permet de le traverser. Seul l’élément choisi est modifié.";
+"ssh.atomicRequired" = "Ce serveur ne permet pas le remplacement atomique. Téléchargez le fichier pour modifier une copie locale.";
+"ssh.editMode" = "Cairn ne peut pas conserver le propriétaire, le groupe ou les droits de ce fichier. Modifiez une copie locale.";
+"ssh.editNotice" = "Enregistrer remplace le fichier sur le serveur et conserve ses droits Unix. Les attributs étendus, les ACL et les liens physiques peuvent changer.";
+"ssh.copyDraft" = "Copier le brouillon";
+"ssh.openTerminal" = "Ouvrir un terminal SSH";
+"ssh.closeTerminal" = "Fermer le terminal SSH";
+"ssh.closeFirst" = "Fermez les terminaux SSH de {name} avant de vous déconnecter.";
+"ssh.closeWarning" = "Fermer la session ouverte dans {name} ? Les commandes en cours risquent de s’arrêter.";
+"ssh.sessions" = "Sessions de terminal";
+"ssh.localShell" = "Mac local";
+"ssh.chmod" = "Modifier les droits…";
+"ssh.modeOwner" = "Propriétaire";
+"ssh.modeGroup" = "Groupe";
+"ssh.modeOther" = "Autres";
+"ssh.read" = "Lecture";
+"ssh.write" = "Écriture";
+"ssh.execute" = "Exécution";
+"ssh.traverse" = "Traversée";
+"ssh.octal" = "Octal";
+"ssh.badOctal" = "Saisissez trois chiffres de 0 à 7.";
+"ssh.modeWas" = "Mode actuel {mode}";
+"ssh.modeNote" = "Seul cet élément sera modifié. Les bits spéciaux sont conservés. Si vous retirez vos propres droits, vous risquez de perdre l’accès à cet élément.";
+"ssh.modeChanged" = "L’élément a changé ou ne peut pas être modifié. Actualisez le dossier et vérifiez les droits.";
+"ssh.modeUnconfirmed" = "Le serveur n’a pas confirmé les droits demandés. Actualisez le dossier pour les vérifier.";

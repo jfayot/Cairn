@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Testing
 @testable import Cairn
 
@@ -135,4 +136,56 @@ import Testing
     let pid = try #require(session.view?.process.shellPid)
     session.stop()
     try await waitForShell { kill(pid,0) == -1 && errno == ESRCH }
+}
+
+@Test func sshTerminalStartsInLiteralDirectory() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let endpoint = try SSHAddress("sftp://dev@lab:2022")
+    let dir = s.a.child("Été ' \" $(pwd) ; $HOME\ntrailing\n")
+    try Storage.mkdir(dir)
+    let args = try endpoint.terminalArguments(in:dir.path)
+    #expect(args.contains("-tt") && args.contains("-oEscapeChar=none"))
+    #expect(args.contains("-oBatchMode=yes") && args.contains("-oStrictHostKeyChecking=yes"))
+    #expect(!args.contains("-s") && !args.contains("-T"))
+    #expect(Array(args.dropLast().suffix(6)) == ["-p","2022","-l","dev","--","lab"])
+    #expect(endpoint.arguments.suffix(3) == ["--","lab","sftp"])
+    #expect(throws:Problem.self) { try endpoint.terminalArguments(in:"relative") }
+    #expect(throws:Problem.self) { try endpoint.terminalArguments(in:"/bad\0path") }
+    // Exercise the generated remote command locally without connecting to any host.
+    let shell = s.b.child("login shell")
+    try s.write(shell,"#!/bin/sh\n[ \"$1\" = -i ] || exit 1\npwd -P\n")
+    try fm.setAttributes([.posixPermissions:0o700],ofItemAtPath:shell.path)
+    let command = try #require(args.last)
+    let output = try Tool.run("/bin/sh",["-c","SHELL=\"$1\"; " + command,"test",shell.path])
+    let actual = String(decoding:output.dropLast(),as:UTF8.self)
+    var resolved = stat(), expected = stat()
+    try #require(stat(actual,&resolved) == 0)
+    try #require(stat(dir.path,&expected) == 0)
+    #expect(resolved.st_dev == expected.st_dev)
+    #expect(resolved.st_ino == expected.st_ino)
+}
+
+@Test @MainActor func sshSessionsStayIndependent() throws {
+    let app = Browser()
+    let a = Place("/project",on:"sftp://one"), b = Place("/work",on:"sftp://two")
+    app.left.tabs = [Tab(place:a)]
+    app.right.tabs = [Tab(place:b)]
+    app.left.index = 0
+    app.right.index = 0
+    let first = TerminalSession(), second = TerminalSession()
+    app.sshTerminals = [a:first,b:second]
+    app.sshSelection = a
+    app.shell.expanded = true
+    app.isLeft = false
+    #expect(app.displayedTerminal === first)
+    app.disconnect(remote:"sftp://one")
+    #expect(app.error != nil)
+    #expect(app.left.current == a)
+    app.closeSSH(a)
+    #expect(app.sshSelection == nil && !app.shell.expanded)
+    #expect(app.displayedTerminal === app.shell)
+    app.sshSelection = b
+    #expect(app.displayedTerminal === second)
+    app.stopTerminals()
+    #expect(app.sshTerminals.isEmpty && app.sshSelection == nil)
 }

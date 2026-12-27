@@ -64,14 +64,38 @@ enum TerminalFollow: Hashable {
         integration?.follow(source?.place.url?.path)
     }
 
-    func start(in app: Browser, environment: [String:String] = ProcessInfo.processInfo.environment) {
-        guard view == nil || exited else { return }
+    private func makeTerminal() -> LocalProcessTerminalView {
+        view?.processDelegate = nil
         let terminal = LocalProcessTerminalView(frame:NSRect(x:0,y:0,width:860,height:210))
         terminal.processDelegate = self
         terminal.terminalDelegate = shellDelegate
         view = terminal
         exited = false
         status = .starting
+        return terminal
+    }
+
+    // One PTY and one ssh child per explicitly opened remote folder. Never
+    // attach the local zsh integration or send keystrokes on tab changes.
+    func startSSH(at folder: Place) throws {
+        guard view == nil || exited else { return }
+        guard folder.isSSH, let endpoint = folder.remote else { throw Problem(tr("ssh.invalid")) }
+        let address = try SSHAddress(endpoint)
+        guard address.authority == endpoint else { throw Problem(tr("ssh.invalid")) }
+        let args = try address.terminalArguments(in:folder.path)
+        var env = ProcessInfo.processInfo.environment
+        env["SSH_ASKPASS_REQUIRE"] = "never"
+        env["TERM"] = "xterm-256color"
+        env["TERM_PROGRAM"] = "Cairn"
+        env["COLORTERM"] = "truecolor"
+        let terminal = makeTerminal()
+        terminal.startProcess(executable:"/usr/bin/ssh",args:args,
+                              environment:env.map { "\($0.key)=\($0.value)" },currentDirectory:home.path)
+    }
+
+    func start(in app: Browser, environment: [String:String] = ProcessInfo.processInfo.environment) {
+        guard view == nil || exited else { return }
+        let terminal = makeTerminal()
         var env = environment
         env["TERM"] = "xterm-256color"
         env["TERM_PROGRAM"] = "Cairn"
@@ -137,6 +161,37 @@ enum TerminalFollow: Hashable {
     }
 }
 
+extension Browser {
+    var displayedTerminal: TerminalSession { sshSelection.flatMap { sshTerminals[$0] } ?? shell }
+
+    func openTerminal(_ folder: Place) {
+        guard folder.isSSH else { terminal(folder); return }
+        let session = sshTerminals[folder] ?? TerminalSession()
+        do { try session.startSSH(at:folder) }
+        catch { fail(error.localizedDescription); return }
+        sshTerminals[folder] = session
+        sshSelection = folder
+        shell.expanded = true
+        if let view = session.view { view.window?.makeFirstResponder(view) }
+    }
+
+    func closeSSH(_ folder: Place) {
+        sshTerminals.removeValue(forKey:folder)?.stop()
+        if sshSelection == folder {
+            sshSelection = nil
+            // Do not feed subsequent typing to another machine.
+            shell.expanded = false
+        }
+    }
+
+    func stopTerminals() {
+        for session in sshTerminals.values { session.stop() }
+        sshTerminals.removeAll()
+        sshSelection = nil
+        shell.stop()
+    }
+}
+
 private struct ShellView: NSViewRepresentable {
     let terminal: LocalProcessTerminalView
     @Environment(\.colorScheme) var colors
@@ -157,6 +212,7 @@ struct TerminalPanel: View {
     @Environment(Browser.self) private var app
     @AppStorage("terminalHeight") private var height = 240.0
     @State private var dragStart: CGFloat?
+    @State private var closing: Place?
     let maximum: CGFloat
     private var session: TerminalSession { app.shell }
     private var panelHeight: CGFloat { min(maximum,max(126,height)) }
@@ -172,33 +228,66 @@ struct TerminalPanel: View {
                         Label(tr("terminal.title"),systemImage:"terminal").fontWeight(.medium)
                     }
                 }.buttonStyle(.plain).help(tr("terminal.toggle"))
-                if shell.exited {
+                if !app.sshTerminals.isEmpty { sessions }
+                if displayed.exited {
                     Text(tr("terminal.exited")).foregroundStyle(.secondary)
-                    Button(tr("terminal.restart")) { shell.expanded = true; shell.start(in:app) }
-                } else if let message {
+                    Button(tr("terminal.restart")) {
+                        if let folder = app.sshSelection { app.openTerminal(folder) }
+                        else { shell.expanded = true; shell.start(in:app) }
+                    }
+                } else if app.sshSelection == nil, let message {
                     Text(message).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Picker(tr("terminal.follow"),selection:$shell.follow) {
-                    Text(tr("terminal.off")).tag(TerminalFollow.off)
-                    Text(tr("terminal.active")).tag(TerminalFollow.active)
-                    pins(app.left,app.stacked ? tr("terminal.top") : tr("terminal.left"))
-                    pins(app.right,app.stacked ? tr("terminal.bottom") : tr("terminal.right"))
-                }.fixedSize(horizontal:false,vertical:true).frame(maxWidth:310)
+                if let folder = app.sshSelection {
+                    Label(folder.serverName,systemImage:"lock.fill")
+                        .foregroundStyle(.tint).lineLimit(1).truncationMode(.middle).help(folder.id)
+                    Button {
+                        if displayed.exited { app.closeSSH(folder) }
+                        else { closing = folder }
+                    } label: { Image(systemName:"xmark.circle") }
+                        .buttonStyle(.plain).help(tr("ssh.closeTerminal")).accessibilityLabel(tr("ssh.closeTerminal"))
+                } else {
+                    Picker(tr("terminal.follow"),selection:$shell.follow) {
+                        Text(tr("terminal.off")).tag(TerminalFollow.off)
+                        Text(tr("terminal.active")).tag(TerminalFollow.active)
+                        pins(app.left,app.stacked ? tr("terminal.top") : tr("terminal.left"))
+                        pins(app.right,app.stacked ? tr("terminal.bottom") : tr("terminal.right"))
+                    }.fixedSize(horizontal:false,vertical:true).frame(maxWidth:310)
+                }
             }
             .font(.system(size:12)).controlSize(.small).padding(.horizontal,10).frame(height:30)
             .background(.bar)
-            if shell.expanded, let view = shell.view {
+            if shell.expanded, let view = displayed.view {
                 ShellView(terminal:view).id(ObjectIdentifier(view))
                     .padding(.horizontal,6).background(Color(nsColor:.textBackgroundColor))
             }
         }
         .frame(height:shell.expanded ? panelHeight : 31,alignment:.top)
         .overlay(alignment:.top) { if shell.expanded { handle } }
-        .onChange(of:shell.expanded,initial:true) { _,open in
-            if open && shell.view == nil { shell.start(in:app) }
+        .onChange(of:shell.expanded && app.sshSelection == nil,initial:true) { _,local in
+            if local && shell.view == nil { shell.start(in:app) }
         }
+        .confirmationDialog(tr("ssh.closeTerminal"),isPresented:Binding(
+            get:{ closing != nil },set:{ if !$0 { closing = nil } }
+        ),titleVisibility:.visible,presenting:closing) { folder in
+            Button(tr("ssh.closeTerminal"),role:.destructive) { app.closeSSH(folder) }
+            Button(tr("action.cancel"),role:.cancel) {}
+        } message: { folder in Text(tr("ssh.closeWarning",["name":folder.id])) }
         .onChange(of:shell.follow.source(in:app)) { _,_ in shell.synchronize(in:app) }
+    }
+
+    private var displayed: TerminalSession { app.displayedTerminal }
+
+    private var sessions: some View {
+        @Bindable var app = app
+        return Picker(tr("ssh.sessions"),selection:$app.sshSelection) {
+            Text(tr("ssh.localShell")).tag(nil as Place?)
+            ForEach(app.sshTerminals.keys.sorted { $0.id < $1.id }) { folder in
+                Text(folder.serverName + " · " + folder.path).tag(Optional(folder))
+            }
+        }
+        .labelsHidden().frame(maxWidth:285).help(app.sshSelection?.id ?? tr("ssh.localShell"))
     }
 
     private func pins(_ pane: Pane,_ title: String) -> some View {

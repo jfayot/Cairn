@@ -240,7 +240,7 @@ enum PresetFavorites {
 }
 
 enum Dialog: String, Identifiable {
-    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, gitStatus, gitDiff, commit, tag, edit, help
+    case folder, file, rename, path, workspace, connect, multi, search, compare, quick, archive, diff, gitStatus, gitDiff, commit, tag, edit, permissions, help
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -261,6 +261,7 @@ enum Dialog: String, Identifiable {
         case .commit: tr("dialog.commit")
         case .tag: tr("dialog.tags")
         case .edit: tr("dialog.edit")
+        case .permissions: tr("ssh.chmod")
         case .help: tr("dialog.help")
         }
     }
@@ -268,6 +269,8 @@ enum Dialog: String, Identifiable {
 
 @MainActor @Observable final class Browser {
     let shell = TerminalSession()
+    var sshTerminals = [Place:TerminalSession]()
+    var sshSelection: Place?
     let tree = FolderTree()
     let left = Pane(home)
     let right = Pane(home.appendingPathComponent("Downloads"))
@@ -327,7 +330,7 @@ enum Dialog: String, Identifiable {
     var other: Pane { isLeft ? right : left }
     var selected: [Entry] { active.chosen }
     var openRemotes: [String] {
-        Set((left.tabs + right.tabs).compactMap(\.place.remote)).sorted()
+        Set((left.tabs + right.tabs).compactMap(\.place.remote) + sshTerminals.keys.compactMap(\.remote)).sorted()
     }
     var busy: Bool { transfers.hasWork || tasks > 0 || unmounting != nil }
     init(manager: TransferManager? = nil) {
@@ -354,7 +357,7 @@ enum Dialog: String, Identifiable {
         }
         transfers.finished = { [weak self] entry in self?.report(entry) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop(); self?.transfers.saveHistory(); SSHConnections.shared.closeAll() }
+            MainActor.assumeIsolated { self?.saveSession(); self?.stopTerminals(); self?.transfers.saveHistory(); SSHConnections.shared.closeAll() }
         }
     }
     func saveSession() {
@@ -405,6 +408,12 @@ enum Dialog: String, Identifiable {
         // Stop the persistent browser channel. The transfer guard also covers waiting items.
         func matches(_ place: Place) -> Bool { place.remote == remote }
         guard openRemotes.contains(remote), canLeave(remote,matches:matches) else { return }
+        let terminals = sshTerminals.keys.filter(matches)
+        guard !terminals.contains(where:{ sshTerminals[$0]?.exited == false }) else {
+            fail(tr("ssh.closeFirst",["name":remote]))
+            return
+        }
+        for folder in terminals { closeSSH(folder) }
         tree.collapse(Place("/",on:remote))
         SSHConnections.shared.disconnect(remote)
         if previewRemote == remote { preview = nil }
