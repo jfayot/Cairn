@@ -3,24 +3,39 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['releases/v0.5.0.md']
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: startsWith(github.ref, 'refs/tags/') || github.event.head_commit.message == 'Release Cairn v0.5.0'
     runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check release version
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            tag=v0.5.0
+            test -s "releases/$tag.md"
+            ./swift-local test
+          fi
+          test "$tag" = "v$version"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
       - name: Build, sign and verify app bundle
         run: ./build.command
 
       - name: Zip
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           (cd dist && zip -qry "../Cairn-${version}.zip" Cairn.app)
           zip -q "Cairn-${version}.zip" LICENSE
           echo "ASSET=Cairn-${version}.zip" >> "$GITHUB_ENV"
@@ -28,4 +43,7 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "$ASSET" --title "Cairn $GITHUB_REF_NAME" --generate-notes
+        run: |
+          notes=(--generate-notes)
+          if [[ -s "releases/$TAG.md" ]]; then notes=(--notes-file "releases/$TAG.md"); fi
+          gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "Cairn $TAG" "${notes[@]}"

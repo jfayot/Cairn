@@ -1,4 +1,4 @@
-# Cairn 0.4.0
+# Cairn 0.5.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
