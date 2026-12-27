@@ -194,7 +194,7 @@ struct Shortcuts: Commands {
         }
         CommandMenu(tr("menu.operations")) {
             Button(tr("menu.copyToOther")) { app.send(false) }.keyboardShortcut("c",modifiers:[.command,.shift]).disabled(!app.dual)
-            Button(tr("menu.moveToOther")) { app.send(true) }.keyboardShortcut("m",modifiers:[.command,.shift]).disabled(!app.dual)
+            Button(tr("menu.moveToOther")) { app.send(true) }.keyboardShortcut("m",modifiers:[.command,.shift]).disabled(!app.dual || app.active.current.remote != app.other.current.remote)
             Button(tr("git.status")) { app.show(.gitStatus) }
                 .keyboardShortcut("g",modifiers:[.command,.option])
                 .disabled(app.active.current.remote != nil || app.dialog != nil || app.gitOperation != nil)
@@ -231,7 +231,10 @@ struct MainView: View {
                 TerminalPanel(maximum:bounds.size.height - (app.dual && app.stacked ? 312 : 155))
             }
         }
-        .onDisappear { app.shell.stop() }
+        .onDisappear { app.shell.stop(); SSHConnections.shared.closeAll() }
+        .onChange(of:app.openRemotes) { old,new in
+            for remote in Set(old).subtracting(new) { SSHConnections.shared.disconnect(remote) }
+        }
         .toolbar { bar }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .onChange(of:hidden) { app.left.refresh(); app.right.refresh() }

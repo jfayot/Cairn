@@ -239,8 +239,8 @@
 "guide.backupsText" = "Select a newer local file to replace an older one. Cairn keeps a hidden backup beside the file and records its path in Inspector → Log.";
 "guide.connect" = "Connections";
 "guide.connectText" = "Choose Connect and enter an SMB, AFP or WebDAV address, such as smb://server/share. In Locations, click ⏏ to disconnect a network share or unmount removable media.";
-"guide.profilesText" = "For SFTP, FTP(S) or cloud storage, run rclone config in Terminal. Choose a saved profile in Connect. Disconnecting it in Locations returns its tabs to Home and keeps the profile for later.";
-"guide.remoteText" = "Opening a remote file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text.";
+"guide.profilesText" = "For optional rclone profiles, run rclone config in Terminal. Choose a saved profile in Connect. Disconnecting it in Locations returns its tabs to Home and keeps the profile for later.";
+"guide.remoteText" = "Opening an rclone file creates a temporary copy. To save changes back to the server, right-click the file and choose Edit Text. Native SSH files open in Quick Look.";
 "guide.git" = "Git and Terminal";
 "guide.gitText" = "Choose Git → Status & Changes to review the entire local repository. Select a file to see its diff, or right-click a file in a pane and choose Git Diff. Show Git status in Settings controls file badges.";
 "guide.commitText" = "Stage or unstage selected files. A file with additional edits appears in both lists. Enter a message and press ⌘↩ to commit all staged changes. Fetch updates branch counts, Pull fast-forwards and Push publishes commits.";
@@ -257,7 +257,7 @@
 "commit.hint" = "This commit will include all staged changes in this repository.";
 
 /* Hint */
-"hint.server" = "smb://nas/share, https://server/dav or profile:/";
+"hint.server" = "sftp://user@host, smb://server/share, https://server/dav, profile:/";
 "hint.search" = "Name, extension or tag";
 "hint.commit" = "Commit message";
 "hint.tags" = "Work, Archives";
@@ -271,7 +271,7 @@
 /* Connect */
 "connect.mount" = "For SMB, AFP or WebDAV, macOS will ask for your credentials. The volume will appear under Locations.";
 "connect.profiles" = "rclone Profiles";
-"connect.setup" = "For SFTP, FTP(S), WebDAV or cloud services, create a profile in Terminal.";
+"connect.setup" = "For optional FTP(S) and cloud storage profiles, configure rclone in Terminal.";
 "connect.choose" = "Select a profile";
 
 /* Sync */
@@ -430,6 +430,40 @@
 "transfer.quitCancel" = "Cancel Transfers and Quit";
 "guide.transfers" = "Transfers";
 "guide.transferControls" = "Open Activity in the toolbar. Pause or cancel the current item, or move waiting items up and down. Pausing the queue lets the current transfer finish. A paused waiting item lets other items pass.";
-"guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and rclone transfers are excluded.";
+"guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and transfers involving SSH or rclone are excluded.";
 "guide.transferHistory" = "A failure leaves the remaining queue intact. Resolve the problem, then click Retry to start that item again. Check the destination first for partial remote folders. Cairn remembers the last 200 results and paths on this Mac. Clear them in the options menu.";
 "transfer.skipped" = "Some items may have been skipped because they already exist. Check both locations before retrying.";
+
+/* OpenSSH and SFTP */
+"ssh.invalid" = "Enter an SFTP address such as sftp://user@host:2222/path or sftp://alias. Omit passwords.";
+"ssh.closed" = "The SSH connection closed. Check the host, key and SFTP service.";
+"ssh.timeout" = "The SSH server did not respond in time.";
+"ssh.protocol" = "Invalid or unsupported SFTP response. This connection requires SFTP version 3 and UTF-8 filenames.";
+"ssh.status" = "SFTP error {code} — {message}";
+"ssh.folder" = "Choose a remote folder to open.";
+"ssh.localEdit" = "Download the SSH file before editing it.";
+"ssh.mixed" = "To copy between SSH and an rclone profile, copy to a local folder first.";
+"ssh.special" = "SFTP transfers cannot follow links or copy special files such as “{name}”.";
+"ssh.address" = "Server address";
+"ssh.recent" = "Recent SSH connections";
+"ssh.clear" = "Clear Recent Connections";
+"ssh.aliases" = "OpenSSH aliases";
+"ssh.details" = "SSH / SFTP connection details";
+"ssh.host" = "Host or alias";
+"ssh.port" = "Port";
+"ssh.user" = "Username";
+"ssh.default" = "Use SSH settings";
+"ssh.directory" = "Start in";
+"ssh.home" = "Remote home folder";
+"ssh.auth" = "Cairn uses your OpenSSH keys or agent. For a new host, verify its fingerprint and connect once in Terminal before continuing. Password prompts are disabled.";
+"ssh.favorite" = "Add this folder to Favorites";
+"ssh.test" = "Test Connection";
+"ssh.ready" = "SFTP connected · {path}";
+"ssh.permissions" = "Permissions";
+"ssh.owner" = "Owner (UID)";
+"ssh.group" = "Group (GID)";
+"ssh.download" = "Download to Other Pane";
+"ssh.upload" = "Upload to Other Pane";
+"guide.ssh" = "SFTP over SSH";
+"guide.sshText" = "Press ⌘K and enter sftp://user@host:2222/path or choose an OpenSSH alias from the menu. Omit the path to open your remote home. Use a slash for the server root. Cairn uses trusted hosts and keys from OpenSSH. Verify new hosts in Terminal first. Test Connection checks the folder without opening a tab.";
+"guide.sshTransfers" = "Browse remote folders in either pane or the tree. Drag files between panes or press ⇧⌘C. Activity shows progress and retries. Moves stay on the same connection. Download files to edit them. Links and special files cannot be copied. Disconnect with ⏏ after transfers finish.";

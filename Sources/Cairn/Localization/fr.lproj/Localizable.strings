@@ -239,8 +239,8 @@
 "guide.backupsText" = "Cochez un fichier local plus récent pour remplacer l’ancien. Cairn conserve une sauvegarde masquée à côté du fichier et indique son chemin dans Inspecteur → Journal.";
 "guide.connect" = "Connexions";
 "guide.connectText" = "Cliquez sur Connexion et saisissez une adresse SMB, AFP ou WebDAV, par exemple smb://serveur/partage. Dans Emplacements, cliquez sur ⏏ pour déconnecter un partage réseau ou démonter un volume amovible.";
-"guide.profilesText" = "Pour SFTP, FTP(S) ou le stockage en ligne, lancez rclone config dans Terminal. Choisissez le profil dans Connexion. Déconnecter ce profil dans Emplacements ramène ses onglets au dossier de départ et conserve le profil.";
-"guide.remoteText" = "L’ouverture d’un fichier distant crée une copie temporaire. Pour enregistrer les modifications sur le serveur, faites un clic droit sur le fichier et choisissez Modifier le texte.";
+"guide.profilesText" = "Pour les profils rclone facultatifs, exécutez rclone config dans Terminal. Sélectionnez un profil dans Connexion. Déconnecter ce profil dans Emplacements ramène ses onglets au dossier personnel et conserve le profil.";
+"guide.remoteText" = "L’ouverture d’un fichier rclone crée une copie temporaire. Pour enregistrer les changements sur le serveur, faites un clic droit et choisissez Modifier le texte. Les fichiers SSH natifs s’ouvrent dans Coup d’œil.";
 "guide.git" = "Git et Terminal";
 "guide.gitText" = "Choisissez Git → État et modifications pour examiner tout le dépôt local. Sélectionnez un fichier pour voir ses différences ou faites un clic secondaire sur un fichier dans un volet et choisissez Diff Git. Le réglage Afficher les statuts Git contrôle les indicateurs des fichiers.";
 "guide.commitText" = "Indexez ou désindexez les fichiers sélectionnés. Un fichier modifié après indexation figure dans les deux listes. Saisissez un message et appuyez sur ⌘↩ pour valider tous les changements indexés. Fetch actualise les compteurs, Pull effectue une avance rapide et Push publie les commits.";
@@ -257,7 +257,7 @@
 "commit.hint" = "Le commit contiendra tous les changements déjà indexés dans ce dépôt.";
 
 /* Hint */
-"hint.server" = "smb://nas/partage, https://serveur/dav ou profil:/";
+"hint.server" = "sftp://utilisateur@hôte, smb://serveur/partage, https://serveur/dav, profil:/";
 "hint.search" = "Nom, extension ou étiquette";
 "hint.commit" = "Message du commit";
 "hint.tags" = "Travail, Archives";
@@ -271,7 +271,7 @@
 /* Connect */
 "connect.mount" = "Pour SMB, AFP ou WebDAV, macOS demandera les identifiants. Le volume apparaîtra dans Emplacements.";
 "connect.profiles" = "Profils rclone";
-"connect.setup" = "Pour SFTP, FTP(S), WebDAV ou les services cloud, créez un profil depuis Terminal.";
+"connect.setup" = "Pour les profils FTP(S) ou de stockage en ligne facultatifs, configurez rclone dans Terminal.";
 "connect.choose" = "Choisir un profil";
 
 /* Sync */
@@ -430,6 +430,40 @@
 "transfer.quitCancel" = "Annuler les transferts et quitter";
 "guide.transfers" = "Transferts";
 "guide.transferControls" = "Ouvrez Activité dans la barre d’outils. Suspendez ou annulez le transfert en cours, ou changez l’ordre des éléments en attente. Suspendre la file laisse le transfert en cours se terminer. Les éléments en attente que vous suspendez laissent passer les suivants.";
-"guide.transferChecks" = "Dans le menu des options, activez la vérification SHA-256 des nouvelles copies locales, y compris sur les partages montés. Cairn contrôle le contenu des fichiers avant de publier la copie à destination. Les déplacements et les transferts rclone sont exclus.";
+"guide.transferChecks" = "Dans le menu des options, activez la vérification SHA-256 des nouvelles copies locales, y compris sur les partages montés. Cairn contrôle le contenu des fichiers avant de publier la copie à destination. Les déplacements et les transferts via SSH ou rclone sont exclus.";
 "guide.transferHistory" = "Un échec n’interrompt pas la file. Corrigez le problème puis cliquez sur Réessayer pour relancer cet élément. Vérifiez d’abord si un dossier distant a été partiellement copié. Cairn conserve les 200 derniers résultats et chemins sur ce Mac. Effacez-les dans le menu des options.";
 "transfer.skipped" = "Certains éléments ont pu être ignorés car ils existent déjà. Vérifiez les deux emplacements avant de réessayer.";
+
+/* OpenSSH et SFTP */
+"ssh.invalid" = "Saisissez une adresse SFTP comme sftp://utilisateur@hôte:2222/chemin ou sftp://alias, sans mot de passe.";
+"ssh.closed" = "Connexion SSH fermée. Vérifiez l’hôte, la clé et le service SFTP.";
+"ssh.timeout" = "Le serveur SSH n’a pas répondu à temps.";
+"ssh.protocol" = "Réponse SFTP invalide ou incompatible. Utilisez SFTP version 3 et des noms de fichiers UTF-8.";
+"ssh.status" = "Erreur SFTP {code} — {message}";
+"ssh.folder" = "Choisissez un dossier distant à ouvrir.";
+"ssh.localEdit" = "Téléchargez le fichier SSH avant de le modifier.";
+"ssh.mixed" = "Pour copier entre SSH et un profil rclone, passez par un dossier local.";
+"ssh.special" = "Les transferts SFTP ne peuvent pas suivre les liens ni copier les fichiers spéciaux comme « {name} ».";
+"ssh.address" = "Adresse du serveur";
+"ssh.recent" = "Connexions SSH récentes";
+"ssh.clear" = "Effacer les connexions récentes";
+"ssh.aliases" = "Alias OpenSSH";
+"ssh.details" = "Paramètres SSH / SFTP";
+"ssh.host" = "Hôte ou alias";
+"ssh.port" = "Port";
+"ssh.user" = "Nom d’utilisateur";
+"ssh.default" = "Selon la configuration SSH";
+"ssh.directory" = "Dossier initial";
+"ssh.home" = "Dossier personnel distant";
+"ssh.auth" = "Cairn utilise vos clés OpenSSH ou votre agent SSH. Pour un nouvel hôte, vérifiez son empreinte et connectez-vous une première fois dans Terminal. Les demandes de mot de passe sont désactivées.";
+"ssh.favorite" = "Ajouter ce dossier aux favoris";
+"ssh.test" = "Tester la connexion";
+"ssh.ready" = "Connexion SFTP établie · {path}";
+"ssh.permissions" = "Droits";
+"ssh.owner" = "Propriétaire (UID)";
+"ssh.group" = "Groupe (GID)";
+"ssh.download" = "Télécharger dans l’autre volet";
+"ssh.upload" = "Envoyer vers l’autre volet";
+"guide.ssh" = "SFTP via SSH";
+"guide.sshText" = "Appuyez sur ⌘K puis saisissez sftp://utilisateur@hôte:2222/chemin ou choisissez un alias OpenSSH dans le menu. Sans chemin, vous ouvrez votre dossier personnel distant. Une barre oblique indique la racine du serveur. Cairn utilise les hôtes approuvés et les clés OpenSSH. Vérifiez tout nouvel hôte dans Terminal. Tester la connexion vérifie le dossier sans ouvrir d’onglet.";
+"guide.sshTransfers" = "Parcourez les dossiers distants dans chaque volet ou dans l’arborescence. Glissez les fichiers entre les volets ou appuyez sur ⇧⌘C. Activité affiche la progression et permet de réessayer. Les déplacements restent sur la même connexion. Téléchargez les fichiers pour les modifier. La copie des liens et fichiers spéciaux est exclue. Déconnectez-vous avec ⏏ après les transferts.";

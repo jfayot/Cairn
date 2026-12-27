@@ -99,6 +99,8 @@ struct HelpGuide: View {
             paragraph(tr("guide.direction"),tr("guide.directionText"))
             paragraph(tr("guide.backups"),tr("guide.backupsText"))
         case .connect:
+            paragraph(tr("guide.ssh"),tr("guide.sshText"))
+            paragraph(tr("guide.transfers"),tr("guide.sshTransfers"))
             paragraph(tr("sidebar.locations"),tr("guide.connectText"))
             paragraph(tr("connect.profiles"),tr("guide.profilesText"))
             paragraph(tr("dialog.edit"),tr("guide.remoteText"))
