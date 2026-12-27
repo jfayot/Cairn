@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 import Testing
 @testable import Cairn
 
@@ -53,7 +54,15 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
     try s.write(source.child(".hidden"),"abc")
     let client = try localSFTP(s.dir)
     try client.checkFolder(s.a.path)
-    #expect(try client.realPath(".") == s.dir.resolvingSymlinksInPath().path)
+    // Foundation and OpenSSH can spell the same temp directory under
+    // /var or /private/var. Verify the actual directory on the same volume.
+    let start = try client.realPath(".")
+    var resolved = stat(), expected = stat()
+    try #require(stat(start,&resolved) == 0)
+    try #require(stat(s.dir.path,&expected) == 0)
+    #expect(resolved.st_dev == expected.st_dev)
+    #expect(resolved.st_ino == expected.st_ino)
+    #expect(try client.realPath(s.dir.path) == start)
     let control = TransferControl()
     func run(_ transfer: Transfer) throws {
         try SFTPTransfer.run(transfer,control) { _ in try localSFTP(s.dir) }
