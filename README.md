@@ -1,5 +1,10 @@
 # Cairn 0.4.0
 
+[![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
+[![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
+[![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)](#)
+[![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and AppKit. The prebuilt app targets Apple Silicon. It is signed locally and has no Apple notarization.
 
 ![Cairn showing two file lists with Name, Size, Modified and Kind columns](screenshot.png)
