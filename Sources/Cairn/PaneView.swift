@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import UniformTypeIdentifiers
 
 struct FileIcon: View {
@@ -16,6 +17,66 @@ struct FileIcon: View {
         }.frame(width:size,height:size)
         .overlay(alignment:.bottomLeading) {
             if entry.link { Image(systemName:"arrow.turn.up.right").font(.caption2.bold()).help(tr("help.link")) }
+        }
+    }
+}
+
+// AppKit finds the drag destination by hit-testing the view under the pointer.
+// A transparent overlay registers the whole pane, including its table or grid.
+private struct PaneDropTarget: NSViewRepresentable {
+    @Binding var isTargeted: Bool
+    let accept: ([URL]) -> Bool
+
+    func makeNSView(context: Context) -> DropView {
+        let view = DropView()
+        view.update(isTargeted:$isTargeted, accept:accept)
+        return view
+    }
+    func updateNSView(_ view: DropView, context: Context) {
+        view.update(isTargeted:$isTargeted, accept:accept)
+    }
+
+    final class DropView: NSView {
+        private var isTargeted: Binding<Bool>?
+        private var accept: (([URL]) -> Bool)?
+        private var inside = false
+
+        override init(frame: NSRect) {
+            super.init(frame:frame)
+            registerForDraggedTypes([.cairnEntry,.fileURL,.URL])
+        }
+        required init?(coder: NSCoder) { nil }
+
+        func update(isTargeted: Binding<Bool>, accept: @escaping ([URL]) -> Bool) {
+            self.isTargeted = isTargeted
+            self.accept = accept
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            setTargeted(true)
+            return .copy
+        }
+        override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+        override func draggingExited(_ sender: NSDraggingInfo?) { setTargeted(false) }
+        override func draggingEnded(_ sender: NSDraggingInfo) { setTargeted(false) }
+        override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            setTargeted(false)
+            let pb = sender.draggingPasteboard
+            var urls = (pb.pasteboardItems ?? []).compactMap { item -> URL? in
+                guard let value = item.string(forType:.cairnEntry) else { return nil }
+                return URL(string:value)
+            }
+            if urls.isEmpty {
+                let objects = pb.readObjects(forClasses:[NSURL.self], options:nil) ?? []
+                urls = objects.compactMap { ($0 as? NSURL).map { $0 as URL } }
+            }
+            return accept?(urls) ?? false
+        }
+        private func setTargeted(_ value: Bool) {
+            guard inside != value else { return }
+            inside = value
+            isTargeted?.wrappedValue = value
         }
     }
 }
@@ -39,12 +100,7 @@ struct PaneView: View {
             contents
                 .background(Color(nsColor:.textBackgroundColor))
                 .overlay { if dropping { RoundedRectangle(cornerRadius:7).stroke(Color.accentColor,lineWidth:3) } }
-                .dropDestination(for:URL.self) { urls,_ in
-                    let root = pane.current
-                    let items = urls.compactMap { app.dragSource($0) }.map { ($0,root.child($0.title)) }
-                    app.enqueue(items)
-                    return !items.isEmpty
-                } isTargeted: { dropping = $0 }
+                .overlay { PaneDropTarget(isTargeted:$dropping) { urls in app.acceptDrop(urls, into:pane) } }
             Divider()
             footer
         }

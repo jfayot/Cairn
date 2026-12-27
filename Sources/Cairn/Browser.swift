@@ -1,6 +1,12 @@
 import SwiftUI
 import AppKit
 
+extension NSPasteboard.PasteboardType {
+    // SwiftUI can leave public URL drag data empty in the app process, so internal
+    // drags also carry a private lazily resolved entry payload.
+    static let cairnEntry = NSPasteboard.PasteboardType("local.cairn.entry")
+}
+
 enum Mode: String, Codable, CaseIterable {
     case list = "list.bullet", grid = "square.grid.2x2", columns = "rectangle.split.3x1"
     var title: String {
@@ -511,15 +517,26 @@ enum Dialog: String, Identifiable {
     private let dragSession = UUID().uuidString.lowercased()
 
     func dragProvider(_ entry: Entry) -> NSItemProvider? {
-        if let file = entry.place.url { return NSItemProvider(object:file as NSURL) }
-        guard entry.place.isSSH else { return nil }
-        var parts = URLComponents()
-        parts.scheme = "cairn-drag"
-        parts.host = dragSession
-        parts.queryItems = [URLQueryItem(name:"entry",value:entry.id)]
-        guard let url = parts.url else { return nil }
+        let url: URL
+        if let file = entry.place.url {
+            url = file
+        } else {
+            guard entry.place.isSSH else { return nil }
+            var parts = URLComponents()
+            parts.scheme = "cairn-drag"
+            parts.host = dragSession
+            parts.queryItems = [URLQueryItem(name:"entry",value:entry.id)]
+            guard let remote = parts.url else { return nil }
+            url = remote
+        }
         let provider = NSItemProvider()
-        provider.registerObject(url as NSURL,visibility:.ownProcess)
+        let value = url.absoluteString
+        let visibility: NSItemProviderRepresentationVisibility = entry.place.isSSH ? .ownProcess : .all
+        provider.registerDataRepresentation(forTypeIdentifier:NSPasteboard.PasteboardType.cairnEntry.rawValue,visibility:visibility) { completion in
+            completion(Data(value.utf8),nil)
+            return nil
+        }
+        provider.registerObject(url as NSURL,visibility:visibility)
         return provider
     }
 
@@ -530,6 +547,15 @@ enum Dialog: String, Identifiable {
         return [left,right].lazy.compactMap { pane in
             pane.visible.first { $0.place.isSSH && $0.id == id }?.place
         }.first
+    }
+
+    func acceptDrop(_ urls: [URL], into pane: Pane) -> Bool {
+        let root = pane.current
+        let items = urls.compactMap { dragSource($0) }.map { ($0, root.child($0.title)) }
+            .filter { $0.0 != $0.1 }
+        guard !items.isEmpty else { return false }
+        enqueue(items)
+        return true
     }
 
     func send(_ move: Bool) {

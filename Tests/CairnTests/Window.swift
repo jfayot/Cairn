@@ -74,7 +74,7 @@ import SwiftUI
     waitForKeyWindow(window)
     try #require(window.isKeyWindow)
     view.layoutSubtreeIfNeeded()
-    let lists = tables(in:view).sorted { $0.convert(.zero,to:nil).x < $1.convert(.zero,to:nil).x }
+    let lists = tables(in:view).filter { $0.numberOfColumns > 1 }.sorted { $0.convert(.zero,to:nil).x < $1.convert(.zero,to:nil).x }
     try #require(lists.count == 2)
     func position(_ table: NSTableView, _ row: Int, _ offset: CGFloat) -> NSPoint {
         let cell = table.frameOfCell(atColumn:0,row:row)
@@ -305,6 +305,98 @@ import SwiftUI
 @MainActor func tables(in view: NSView) -> [NSTableView] {
     if let table = view as? NSTableView { return [table] }
     return view.subviews.flatMap { tables(in:$0) }
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func dragClicks() throws {
+    let policy = NSApplication.shared.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    NSApp.finishLaunching()
+    defer { NSApp.setActivationPolicy(policy) }
+    try checkDrag(remote:false)
+    try checkDrag(remote:true)
+}
+
+@MainActor private func checkDrag(remote: Bool) throws {
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    manager.pauseQueue(true)
+    let model = Browser(manager:manager)
+    model.sidebar = true
+    let source: Place
+    if remote {
+        let entry = Entry(place:Place("/remote/Alpha.txt",on:"sftp://example.test"),folder:false)
+        model.left.rows = [entry]
+        source = entry.place
+    } else {
+        let file = sandbox.a.child("Alpha.txt")
+        try sandbox.write(file,"dragged")
+        model.left.rows = try Storage.list(sandbox.a,hidden:false)
+        source = file
+    }
+    try sandbox.write(sandbox.b.child("Target.txt"),"existing")
+    model.left.tabs[0].place = sandbox.a
+    model.left.mode = .list
+    model.right.tabs[0].place = sandbox.b
+    model.right.mode = .list
+    model.right.rows = try Storage.list(sandbox.b,hidden:false)
+    let view = NSHostingView(rootView:MainView().environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1160,height:670),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.alphaValue = 1
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps:true)
+    defer { window.orderOut(nil) }
+    waitForKeyWindow(window)
+    try #require(window.isKeyWindow)
+    view.layoutSubtreeIfNeeded()
+    let lists = tables(in:view).filter { $0.numberOfColumns > 1 }.sorted { $0.convert(.zero,to:nil).x < $1.convert(.zero,to:nil).x }
+    try #require(lists.count == 2)
+    func position(_ table: NSTableView, _ row: Int, _ offset: CGFloat) -> NSPoint {
+        let cell = table.frameOfCell(atColumn:0,row:row)
+        return table.convert(NSPoint(x:cell.minX + offset,y:cell.midY),to:nil)
+    }
+    model.left.selection = [source.id]
+    RunLoop.current.run(until:Date(timeIntervalSinceNow:0.2))
+    try drag(window,from:position(lists[0],0,45),to:position(lists[1],0,80))
+    #expect(manager.pending.count == 1)
+    #expect(manager.pending.first?.source == source)
+    #expect(manager.pending.first?.destination == sandbox.b.child("Alpha.txt"))
+    #expect(manager.pending.first?.moving == false)
+}
+
+@MainActor private func drag(_ window: NSWindow, from start: NSPoint, to end: NSPoint) throws {
+    let now = ProcessInfo.processInfo.systemUptime
+    func event(_ type: NSEvent.EventType, _ point: NSPoint, _ delay: TimeInterval) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:now + delay,
+            windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,
+            pressure:type == .leftMouseUp ? 0 : 0.5))
+    }
+    let steps = 20
+    let up = try event(.leftMouseUp,end,0.5)
+    var events = [try event(.leftMouseDown,start,0.01)]
+    for i in 1...steps {
+        let t = CGFloat(i) / CGFloat(steps)
+        let p = NSPoint(x:start.x + (end.x - start.x)*t,y:start.y + (end.y - start.y)*t)
+        events.append(try event(.leftMouseDragged,p,0.01 + 0.01*Double(i)))
+    }
+    events.append(up)
+    let unblock = { @MainActor in NSApp.postEvent(up,atStart:true) }
+    let timeout = Timer(timeInterval:0.5,repeats:false) { _ in MainActor.assumeIsolated { unblock() } }
+    RunLoop.current.add(timeout,forMode:.eventTracking)
+    RunLoop.current.add(timeout,forMode:.default)
+    defer { timeout.invalidate() }
+    for e in events.reversed() { NSApp.postEvent(e,atStart:true) }
+    while let next = NSApp.nextEvent(matching:[.leftMouseDown,.leftMouseDragged,.leftMouseUp],
+                                     until:.distantPast,inMode:.default,dequeue:true) {
+        NSApp.sendEvent(next)
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.005))
+    }
 }
 
 @MainActor private func key(_ window: NSWindow, _ code: UInt16,_ characters: String) throws {

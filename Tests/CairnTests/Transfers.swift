@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Testing
 @testable import Cairn
 
@@ -90,6 +91,24 @@ import Testing
     #expect(rate.bytesPerSecond == 0)
 }
 
+@MainActor private func loadObject(_ provider: NSItemProvider) async throws -> NSItemProviderReading? {
+    try await withCheckedThrowingContinuation { continuation in
+        provider.loadObject(ofClass:NSURL.self) { object, error in
+            if let error { continuation.resume(throwing:error) }
+            else { continuation.resume(returning:object) }
+        }
+    }
+}
+
+@MainActor private func loadData(_ provider: NSItemProvider, _ type: NSPasteboard.PasteboardType) async throws -> Data? {
+    try await withCheckedThrowingContinuation { continuation in
+        provider.loadDataRepresentation(forTypeIdentifier:type.rawValue) { data, error in
+            if let error { continuation.resume(throwing:error) }
+            else { continuation.resume(returning:data) }
+        }
+    }
+}
+
 @MainActor private func waitForTransfer(_ done: () -> Bool) async throws {
     let deadline = ContinuousClock.now.advanced(by:.seconds(8))
     while !done() && ContinuousClock.now < deadline { try await Task.sleep(for:.milliseconds(10)) }
@@ -137,6 +156,74 @@ import Testing
     #expect(manager.pending.first?.source == remote.place)
     #expect(manager.pending.first?.destination == Place("/nested/edited",on:"docs"))
     #expect(manager.pending.first?.moving == true)
+}
+
+@Test @MainActor func paneDropCopiesFiles() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let first = s.a.child("one.txt"), second = s.a.child("two.txt")
+    try s.write(first,"one")
+    try s.write(second,"two")
+    let provider = try #require(app.dragProvider(Entry(place:first,folder:false)))
+    let payload = try #require(try await loadData(provider,.cairnEntry))
+    #expect(String(data:payload,encoding:.utf8) == first.url?.absoluteString)
+    let urls = try [first,second].map { try #require($0.url) }
+    #expect(app.acceptDrop(urls, into:app.right))
+    try await waitForTransfer { manager.history.count == 2 && !manager.hasWork }
+    #expect(manager.history.allSatisfy { $0.outcome == .completed })
+    #expect(try String(contentsOf:s.b.child("one.txt").url!,encoding:.utf8) == "one")
+    #expect(try String(contentsOf:s.b.child("two.txt").url!,encoding:.utf8) == "two")
+}
+
+@Test @MainActor func paneDropResolvesSSHProvider() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    manager.pauseQueue(true)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let entry = Entry(place:Place("/remote/report.txt",on:"sftp://example.test"),folder:false)
+    app.left.rows = [entry]
+    let provider = try #require(app.dragProvider(entry))
+    let object = try await loadObject(provider)
+    let url = try #require((object as? NSURL) as URL?)
+    let payload = try #require(try await loadData(provider,.cairnEntry))
+    #expect(String(data:payload,encoding:.utf8) == url.absoluteString)
+    let dropped = try #require(String(data:payload,encoding:.utf8).flatMap(URL.init(string:)))
+    #expect(app.acceptDrop([dropped], into:app.right))
+    try await waitForTransfer { manager.pending.count == 1 }
+    #expect(manager.pending.first?.source == entry.place)
+    #expect(manager.pending.first?.destination == s.b.child("report.txt"))
+    #expect(manager.pending.first?.moving == false)
+}
+
+@Test @MainActor func paneDropRejectsUnsupportedPayloads() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    manager.pauseQueue(true)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let forged = try #require(URL(string:"cairn-drag://forged?entry=/tmp/file"))
+    let network = try #require(URL(string:"sftp://example.test/secret"))
+    #expect(app.dragSource(forged) == nil)
+    #expect(!app.acceptDrop([forged], into:app.right))
+    #expect(app.dragSource(network) == nil)
+    #expect(!app.acceptDrop([network], into:app.right))
+    #expect(!app.acceptDrop([try #require(s.a.child("here.txt").url)], into:app.left))
+    #expect(manager.pending.isEmpty && !manager.hasWork)
 }
 
 @Test @MainActor func failureContinuationRetryAndHistory() async throws {
