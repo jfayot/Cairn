@@ -218,7 +218,7 @@
 "guide.treeLeft" = "Collapse or go to parent";
 "guide.treeRight" = "Expand or go to first child";
 "guide.treeOpen" = "Open focused folder";
-"guide.browseText" = "Click a pane to activate it. Its tab bar changes color. Folders you select in the sidebar open in this pane.";
+"guide.browseText" = "Click a pane to activate it. Its tab bar changes color. Folders you select in the sidebar open in this pane. To rename a file or folder, select it, pause, then click its name. Press Return or click elsewhere to save. Press Escape to cancel.";
 "guide.viewText" = "Choose List, Grid or Columns in the toolbar. Each pane can use a different view.";
 "guide.layoutText" = "Use Layout to show one pane or arrange two side by side or vertically. Turn on Linked Navigation to open matching folders in both panes at once.";
 "guide.tabs" = "Tabs and Workspaces";

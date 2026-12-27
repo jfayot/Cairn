@@ -26,6 +26,7 @@ struct PaneView: View {
     @AppStorage("density") private var densityRaw = 1
     private var density: Density { Density(rawValue:densityRaw) ?? .normal }
     @State private var dropping = false
+    @State private var rename = InlineRename()
     @FocusState private var focused: Bool
     var active: Bool { app.active === pane }
     func activate() { app.isLeft = pane === app.left }
@@ -50,9 +51,12 @@ struct PaneView: View {
         .background(.background)
         .simultaneousGesture(TapGesture().onEnded { activate() })
         .onChange(of: app.shell.expanded) { _,open in if !open && active { focused = true } }
-        .onChange(of: active) { _, value in if value { focused = true } }
+        .onChange(of: active) { _, value in if value { focused = true } else { rename.cancel() } }
         .onChange(of: focused) { _, value in if value { activate() } }
-        .onChange(of: pane.current) { _,_ in if active && !app.tree.focused { focused = true } }
+        .onChange(of: pane.current) { _,_ in rename.cancel(); if active && !app.tree.focused { focused = true } }
+        .onChange(of: pane.selection) { _,_ in rename.cancel() }
+        .onChange(of: pane.mode) { _,_ in rename.cancel() }
+        .onDisappear { rename.cancel() }
     }
     private var tabBar: some View {
         HStack(spacing:4) {
@@ -159,7 +163,7 @@ struct PaneView: View {
             TableColumn(tr("pane.name"),sortUsing:EntrySort(.name)) { e in
                 HStack(spacing:6) {
                     FileIcon(entry:e,size:density.listIcon)
-                    Text(e.name).lineLimit(1).truncationMode(.middle)
+                    ItemName(entry:e,pane:pane,app:app,rename:rename,fontSize:density.listFont)
                     Spacer(minLength:0)
                     if !e.tags.isEmpty { Image(systemName:"tag.fill").font(.caption2).foregroundStyle(.orange).help(e.tags.joined(separator:", ")) }
                     if !e.git.isEmpty { gitBadge(e.git).lineLimit(1).layoutPriority(1) }
@@ -181,6 +185,8 @@ struct PaneView: View {
         .contextMenu(forSelectionType:String.self) { ids in
             FileMenu(pane:pane,ids:ids)
         } primaryAction: { ids in
+            // A second mouse-down cancels pending edits before AppKit's double action.
+            guard rename.editingID == nil, !rename.isPending else { return }
             if let e = items.first(where:{ ids.contains($0.id) }) { app.openItem(e,in:pane) }
         }
         .focused($focused)
@@ -188,9 +194,20 @@ struct PaneView: View {
             pane.chosen.compactMap { entry in entry.place.url.map { NSItemProvider(object:$0 as NSURL) } }
         }
         .onPasteCommand(of:[.fileURL]) { _ in activate(); app.paste() }
-        .onKeyPress(.space) { app.previewItem(); return .handled }
-        .onKeyPress(.return) { if let e = pane.chosen.first { app.openItem(e,in:pane) }; return .handled }
-        .onKeyPress(.tab) { if app.dual { app.isLeft.toggle() }; return .handled }
+        .onKeyPress(.space) {
+            guard rename.editingID == nil else { return .ignored }
+            app.previewItem(); return .handled
+        }
+        .onKeyPress(.return) {
+            guard rename.editingID == nil else { return .ignored }
+            if let e = pane.chosen.first { app.openItem(e,in:pane) }
+            return .handled
+        }
+        .onKeyPress(.tab) {
+            guard rename.editingID == nil else { return .ignored }
+            if app.dual { app.isLeft.toggle() }
+            return .handled
+        }
         .id(pane.current)
     }
     private func grid(_ items: [Entry]) -> some View {
@@ -205,27 +222,34 @@ struct PaneView: View {
                                         .background(.background,in:Capsule())
                                 }
                             }
-                        Text(e.name).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.center).font(.callout)
+                        ItemName(entry:e,pane:pane,app:app,rename:rename,fontSize:NSFont.smallSystemFontSize) {
+                            gridClick(e,onName:true)
+                        }.multilineTextAlignment(.center).font(.callout)
                     }.padding(5).frame(maxWidth:.infinity,minHeight:98,alignment:.top)
                     .background(pane.selection.contains(e.id) ? Color.accentColor.opacity(0.22) : .clear,in:RoundedRectangle(cornerRadius:8))
                     .contentShape(Rectangle())
-                    .onTapGesture {
-                        activate()
-                        // Use the system click count so the first click selects without waiting for a second.
-                        let event = NSApp.currentEvent
-                        if event?.modifierFlags.contains(.command) == true {
-                            pane.selection.formSymmetricDifference([e.id])
-                        } else if event?.type == .leftMouseUp, event?.clickCount == 2 {
-                            app.openItem(e,in:pane)
-                        } else {
-                            pane.selection = [e.id]
-                        }
-                    }
+                    .onTapGesture { gridClick(e) }
                     .onDrag { app.dragProvider(e) ?? NSItemProvider() }
                     .contextMenu { FileMenu(pane:pane,ids:[e.id]) }
                     .help(e.id)
                 }
             }.padding(10)
+        }
+    }
+    private func gridClick(_ entry: Entry, onName: Bool = false) {
+        guard rename.editingID != entry.id else { return }
+        activate()
+        // Use the system click count so the first click selects without waiting for a second.
+        let event = NSApp.currentEvent
+        if event?.modifierFlags.contains(.command) == true {
+            pane.selection.formSymmetricDifference([entry.id])
+        } else if event?.type == .leftMouseUp, event?.clickCount == 2 {
+            rename.cancel()
+            app.openItem(entry,in:pane)
+        } else if onName {
+            if let event, event.type == .leftMouseUp { rename.schedule(entry,in:pane,app:app,event:event) }
+        } else {
+            pane.selection = [entry.id]
         }
     }
     private var footer: some View {
@@ -253,6 +277,167 @@ struct PaneView: View {
             }
         }.font(.system(size:11)).padding(.horizontal,9).frame(height:29)
         .background(.bar)
+    }
+}
+
+// Observe selection and editing in the cell's own view. Reading them in the
+// TableColumn builder can schedule a table update after navigation removed it.
+private struct ItemName: View {
+    let entry: Entry
+    let pane: Pane
+    let app: Browser
+    let rename: InlineRename
+    let fontSize: CGFloat
+    var gridClick: (() -> Void)?
+
+    var body: some View {
+        let label = Text(entry.name).lineLimit(gridClick == nil ? 1 : 2).truncationMode(.middle)
+        if rename.editingID == entry.id {
+            RenameField(entry:entry,fontSize:fontSize) { value in
+                guard rename.editingID == entry.id else { return }
+                rename.cancel()
+                if let value { app.renameInline(entry,to:value) }
+            }
+        } else if pane.selection.count == 1, pane.selection.contains(entry.id) {
+            // Only a label that was already selected when the click began can start editing.
+            if let gridClick {
+                label.onTapGesture(perform:gridClick)
+            } else {
+                label.background {
+                    TableNameTarget { event in rename.schedule(entry,in:pane,app:app,event:event) }
+                }
+            }
+        } else {
+            label
+        }
+    }
+}
+
+// Observe the press without installing a gesture that competes with the table's
+// double action, selection or drag tracking. Only the single selected name has a target.
+private struct TableNameTarget: NSViewRepresentable {
+    let press: (NSEvent) -> Void
+
+    final class Target: NSView {
+        var press: ((NSEvent) -> Void)?
+        var monitor: Any?
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Target {
+        let target = Target()
+        target.monitor = NSEvent.addLocalMonitorForEvents(matching:.leftMouseDown) { [weak target] event in
+            if let target, let window = target.window, event.window === window,
+               target.visibleRect.intersection(target.bounds).contains(target.convert(event.locationInWindow,from:nil)) {
+                target.press?(event)
+            }
+            return event
+        }
+        return target
+    }
+    func updateNSView(_ target: Target, context: Context) { target.press = press }
+    static func dismantleNSView(_ target: Target, coordinator: ()) {
+        if let monitor = target.monitor { NSEvent.removeMonitor(monitor) }
+    }
+}
+
+@MainActor @Observable private final class InlineRename {
+    private(set) var editingID: String?
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var monitor: Any?
+    var isPending: Bool { timer != nil }
+
+    func cancel() {
+        timer?.invalidate()
+        timer = nil
+        if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        editingID = nil
+    }
+    func schedule(_ entry: Entry, in pane: Pane, app: Browser, event: NSEvent) {
+        cancel()
+        guard let window = event.window, event.clickCount == 1, pane.selection == [entry.id],
+              event.modifierFlags.isDisjoint(with:[.command,.shift,.control,.option]) else { return }
+        // AppKit requests a drag provider even for clicks. Only actual movement
+        // beyond normal click drift should cancel the pending rename.
+        let start = event.locationInWindow
+        let events: NSEvent.EventTypeMask = [.leftMouseDown,.rightMouseDown,.otherMouseDown,.leftMouseDragged,.keyDown,.scrollWheel]
+        monitor = NSEvent.addLocalMonitorForEvents(matching:events) { [weak self] next in
+            let point = next.locationInWindow
+            if next.type != .leftMouseDragged || hypot(point.x-start.x,point.y-start.y) > 3 { self?.cancel() }
+            return next
+        }
+        timer = Timer.scheduledTimer(withTimeInterval:NSEvent.doubleClickInterval,repeats:false) { [weak self,weak window] _ in
+            MainActor.assumeIsolated {
+                self?.cancel()
+                guard window?.isKeyWindow == true, NSEvent.pressedMouseButtons & 1 == 0,
+                      app.active === pane, pane.selection == [entry.id], app.dialog == nil else { return }
+                self?.editingID = entry.id
+            }
+        }
+    }
+}
+
+// The AppKit field editor lets us select just the stem on macOS 14.
+private struct RenameField: NSViewRepresentable {
+    let entry: Entry
+    let fontSize: CGFloat
+    let finish: (String?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finish) }
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField(string:entry.name)
+        field.font = .systemFont(ofSize:fontSize)
+        field.usesSingleLineMode = true
+        field.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
+        field.setAccessibilityLabel(tr("dialog.rename"))
+        field.delegate = context.coordinator
+        RunLoop.main.perform { [weak field,weak coordinator = context.coordinator,entry] in
+            MainActor.assumeIsolated {
+                guard let field, let coordinator, field.delegate === coordinator else { return }
+                coordinator.begin(field,entry:entry)
+            }
+        }
+        return field
+    }
+    func updateNSView(_ field: NSTextField, context: Context) {}
+    static func dismantleNSView(_ field: NSTextField, coordinator: Coordinator) {
+        field.delegate = nil
+        coordinator.stopMonitoring()
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
+        let finish: (String?) -> Void
+        private var monitor: Any?
+        init(_ finish: @escaping (String?) -> Void) { self.finish = finish }
+        func stopMonitoring() {
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        }
+        func begin(_ field: NSTextField, entry: Entry) {
+            guard let window = field.window, window.makeFirstResponder(field),
+                  let editor = field.currentEditor() else { finish(nil); return }
+            let name = entry.name as NSString
+            let stem = entry.folder || name.pathExtension.isEmpty ? entry.name : name.deletingPathExtension
+            editor.selectedRange = NSRange(location:0,length:stem.utf16.count)
+            // Clicking a grid tile or empty space doesn't necessarily move keyboard focus.
+            monitor = NSEvent.addLocalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak field] event in
+                if let field, let window = field.window, event.window !== window ||
+                    !field.bounds.contains(field.convert(event.locationInWindow,from:nil)) {
+                    window.makeFirstResponder(nil)
+                }
+                return event
+            }
+        }
+        func controlTextDidEndEditing(_ notification: Notification) {
+            stopMonitoring()
+            if let field = notification.object as? NSTextField { finish(field.stringValue) }
+        }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard command == #selector(NSResponder.cancelOperation(_:)) else { return false }
+            stopMonitoring()
+            finish(nil)
+            control.abortEditing()
+            return true
+        }
     }
 }
 

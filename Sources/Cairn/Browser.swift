@@ -444,6 +444,18 @@ enum Dialog: String, Identifiable {
     }
     func fail(_ message: String) { error = message; log(message) }
     func show(_ type: Dialog, _ value: String = "") { editing = selected.first; input = value; dialog = type }
+    // Inline rename used by a second click on an already-selected item. Returns
+    // false when the name is unchanged or invalid, leaving the error visible.
+    @discardableResult func renameInline(_ entry: Entry, to newName: String) -> Bool {
+        guard newName != entry.name else { return false }
+        do { try Place.validate(newName) } catch { fail(error.localizedDescription); return false }
+        let dest = entry.place.parent.child(newName)
+        if dest.url != nil, (try? Storage.exists(dest)) == true {
+            fail(tr("error.nameTaken",["name":dest.title])); return false
+        }
+        enqueue([(entry.place,dest)],move:true)
+        return true
+    }
     func work<T>(_ name: String, refreshAfter: Bool = true, onFailure: ((String) -> Void)? = nil,
                  _ operation: @escaping @Sendable () async throws -> T, done: @escaping (T) -> Void = { _ in }) {
         tasks += 1

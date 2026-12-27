@@ -96,6 +96,49 @@ import Testing
     try #require(done())
 }
 
+@Test @MainActor func inlineRename() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let file = Entry(place:s.a.child("before.txt"),folder:false)
+    let folder = Entry(place:s.b.child("Folder"),folder:true)
+    try s.write(file.place)
+    try s.write(s.a.child("taken.txt"),"original")
+    try Storage.mkdir(folder.place)
+    try s.write(folder.place.child("inside"))
+    #expect(!app.renameInline(file,to:file.name))
+    #expect(app.error == nil)
+    #expect(!app.renameInline(file,to:"../invalid"))
+    #expect(app.error != nil)
+    app.error = nil
+    #expect(!app.renameInline(file,to:"taken.txt"))
+    #expect(app.error != nil)
+    #expect(!manager.hasWork && manager.history.isEmpty)
+    #expect(try String(contentsOf:s.a.child("taken.txt").url!,encoding:.utf8) == "original")
+
+    #expect(app.renameInline(file,to:"after.txt"))
+    #expect(app.renameInline(folder,to:"New folder"))
+    try await waitForTransfer { !manager.hasWork }
+    #expect(manager.history.map(\.outcome) == [.completed,.completed])
+    #expect(try !Storage.exists(file.place))
+    #expect(try !Storage.exists(folder.place))
+    #expect(try Storage.exists(s.a.child("after.txt")))
+    #expect(try Storage.exists(s.b.child("New folder/inside")))
+
+    // A search result can belong to a nested folder on a remote.
+    manager.pauseQueue(true)
+    let remote = Entry(place:Place("/nested/file",on:"docs"),folder:false)
+    #expect(app.renameInline(remote,to:"edited"))
+    #expect(manager.pending.first?.source == remote.place)
+    #expect(manager.pending.first?.destination == Place("/nested/edited",on:"docs"))
+    #expect(manager.pending.first?.moving == true)
+}
+
 @Test @MainActor func failureContinuationRetryAndHistory() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let suite = UUID().uuidString

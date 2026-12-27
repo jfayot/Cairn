@@ -218,7 +218,7 @@
 "guide.treeLeft" = "Réduire ou remonter au dossier parent";
 "guide.treeRight" = "Développer ou aller au premier sous-dossier";
 "guide.treeOpen" = "Ouvrir le dossier ciblé";
-"guide.browseText" = "Cliquez dans un panneau pour l’activer. Sa barre d’onglets se colore. Les dossiers choisis dans la barre latérale s’ouvrent dans ce panneau.";
+"guide.browseText" = "Cliquez dans un panneau pour l’activer. Sa barre d’onglets se colore. Les dossiers choisis dans la barre latérale s’ouvrent dans ce panneau. Pour renommer un fichier ou un dossier, sélectionnez-le, attendez un instant, puis cliquez sur son nom. Appuyez sur Retour ou cliquez ailleurs pour valider. Appuyez sur Échap pour annuler.";
 "guide.viewText" = "Choisissez Liste, Grille ou Colonnes dans la barre d’outils. Chaque panneau peut avoir sa propre présentation.";
 "guide.layoutText" = "Dans Disposition, affichez un panneau, deux côte à côte ou deux superposés. Activez Navigation synchronisée pour ouvrir les dossiers de même nom dans les deux panneaux.";
 "guide.tabs" = "Onglets et espaces";

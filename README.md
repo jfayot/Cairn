@@ -42,6 +42,8 @@ If you have the source tree and a built `dist/Cairn.app`, `Installer-Cairn.comma
 
 The tinted tab bar marks the active pane. Click a sidebar location to open it in that pane. Click an item to select it, hold ⌘ while clicking to change a multiple selection, or double-click a folder to enter it. Use the arrows and path bar to navigate. Choose List, Grid or Columns in the toolbar. Columns shows sibling folders beside the current list. Use **Layout** to show one pane, stack the panes or link their navigation.
 
+To rename a file or folder, select it, pause, then click its **name**. For files, Cairn selects the name up to the last extension so you can type a new name and keep the extension. Press **Return** or click elsewhere to save. Press **Escape** to cancel.
+
 The **Locations** tree follows the active tab. Use **Settings → Files & Views → Show folder tree** to switch between the tree and a flat list of locations. The same toggle is available in **Layout** and **Navigation** (⇧⌘B). Cairn remembers your choice.
 
 Click a chevron to explore a branch without leaving the current folder. Click a folder name to open it in the active pane, or double-click to open it and toggle the branch. Right-click to open in another tab or pane, change a favorite, or refresh a branch. Local folders, iCloud Drive and mounted shares expand on demand. Rclone profiles remain shortcuts.
@@ -197,12 +199,14 @@ The release workflow runs `./build.command` for tags beginning with `v`. The scr
 
 The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
 
-Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate invisible windows and use temporary folders to check selection in both panes and tree navigation.
+Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate invisible windows and use temporary folders to check selection in both panes, inline renaming and tree navigation.
 
 ```sh
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
 CAIRN_GIT_SNAPSHOT="$PWD/.build/git-sheet.png" ./swift-local test --filter gitSheetSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
+CAIRN_CLICKS=1 ./swift-local test --filter renameClicks
+CAIRN_CLICKS=1 ./swift-local test --filter folderDoubleClick
 CAIRN_CLICKS=1 ./swift-local test --filter treeClicks
 CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
 ```

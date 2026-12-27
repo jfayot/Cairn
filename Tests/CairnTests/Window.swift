@@ -110,13 +110,212 @@ import SwiftUI
     model.left.task?.cancel()
 }
 
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func renameClicks() throws {
+    _ = NSApplication.shared
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let model = Browser()
+    model.transfers.pauseQueue(true)
+    let pane = model.active, folder = sandbox.a.child("Folder.1"), file = sandbox.a.child("Résumé.txt")
+    try Storage.mkdir(folder)
+    try sandbox.write(file)
+    pane.tabs = [Tab(place:sandbox.a)]
+    pane.index = 0
+    pane.mode = .list
+    pane.rows = try Storage.list(sandbox.a,hidden:false)
+    let view = NSHostingView(rootView:PaneView(pane:pane).environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:650,height:410),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.alphaValue = 0
+    window.makeKeyAndOrderFront(nil)
+    settle(0.15)
+    let policy = NSApp.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    defer { NSApp.setActivationPolicy(policy) }
+    NSApp.activate(ignoringOtherApps:true)
+    defer { window.orderOut(nil); pane.stopLoading() }
+    waitForKeyWindow(window)
+    try #require(window.isKeyWindow)
+    view.layoutSubtreeIfNeeded()
+    func point(_ row: Int, _ offset: CGFloat = 38) throws -> NSPoint {
+        let table = try #require(tables(in:view).first { $0.numberOfColumns > 1 })
+        let cell = table.frameOfCell(atColumn:0,row:row)
+        return table.convert(NSPoint(x:cell.minX + offset,y:cell.midY),to:nil)
+    }
+    func settle(_ delay: TimeInterval = NSEvent.doubleClickInterval + 0.15) {
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:delay))
+    }
+    func expectNoEditor(line: Int = #line) {
+        settle()
+        #expect(!(window.firstResponder is NSTextView), "Unexpected editor on line \(line)")
+    }
+    func edit(_ location: NSPoint) throws -> NSTextView {
+        try click(window,at:location,drift:1)
+        settle()
+        return try #require(window.firstResponder as? NSTextView)
+    }
+
+    // Neither selecting nor interrupting a pending click should edit the item.
+    try click(window,at:point(1))
+    expectNoEditor()
+    #expect(pane.selection == [file.id])
+    try click(window,at:point(1))
+    try click(window,at:point(1,12))
+    expectNoEditor()
+    try click(window,at:point(1),flags:.shift)
+    expectNoEditor()
+    try click(window,at:point(0),flags:.command)
+    #expect(pane.selection == [file.id,folder.id])
+    try click(window,at:point(1))
+    expectNoEditor()
+    pane.selection = [file.id]
+    settle(0.1)
+    try click(window,at:point(1))
+    try click(window,at:point(0))
+    expectNoEditor()
+
+    // Replace the selected stem and commit exactly once with Return.
+    try click(window,at:point(1))
+    let editor = try edit(point(1))
+    #expect(editor.string == file.title)
+    #expect((editor.string as NSString).substring(with:editor.selectedRange()) == "Résumé")
+    editor.insertText("New name",replacementRange:editor.selectedRange())
+    try key(window,36,"\r")
+    settle(0.1)
+    #expect(!(window.firstResponder is NSTextView))
+    #expect(model.transfers.pending.count == 1)
+    #expect(model.transfers.pending.first?.source == file)
+    #expect(model.transfers.pending.first?.destination == sandbox.a.child("New name.txt"))
+    #expect(model.transfers.pending.first?.moving == true)
+
+    pane.mode = .columns
+    settle(0.15)
+    try click(window,at:point(0))
+    let folderEditor = try edit(point(0))
+    #expect(folderEditor.selectedRange().length == folder.title.utf16.count)
+    folderEditor.insertText("Draft",replacementRange:folderEditor.selectedRange())
+    try key(window,53,"\u{1B}")
+    settle(0.1)
+    #expect(!(window.firstResponder is NSTextView))
+    #expect(model.transfers.pending.count == 1)
+
+    try click(window,at:point(0))
+    try click(window,at:point(0),count:2)
+    expectNoEditor()
+    #expect(pane.current == folder)
+    pane.stopLoading()
+    pane.tabs = [Tab(place:sandbox.a)]
+    pane.rows = try Storage.list(sandbox.a,hidden:false)
+
+    pane.mode = .grid
+    settle(0.15)
+    let density = Density(rawValue:UserDefaults.standard.object(forKey:"density") as? Int ?? 1) ?? .normal
+    let name = view.convert(NSPoint(x:62,y:95 + density.gridIcon),to:nil)
+    try click(window,at:name)
+    expectNoEditor()
+    #expect(pane.selection == [folder.id])
+    try click(window,at:name,flags:.command)
+    #expect(pane.selection.isEmpty)
+    try click(window,at:name,drift:1)
+    #expect(pane.selection == [folder.id])
+    try click(window,at:name,drift:20)
+    expectNoEditor()
+    _ = try edit(name)
+    try click(window,at:view.convert(NSPoint(x:450,y:280),to:nil))
+    #expect(!(window.firstResponder is NSTextView))
+    #expect(model.transfers.pending.count == 1)
+    // Clicking another tile saves the original entry, even as the selection changes.
+    let gridEditor = try edit(name)
+    #expect(gridEditor.string == folder.title)
+    gridEditor.insertText("Renamed",replacementRange:gridEditor.selectedRange())
+    try click(window,at:view.convert(NSPoint(x:165,y:100),to:nil))
+    #expect(pane.selection == [file.id])
+    #expect(model.transfers.pending.count == 2)
+    #expect(model.transfers.pending.last?.source == folder)
+    #expect(model.transfers.pending.last?.destination == sandbox.a.child("Renamed"))
+    try click(window,at:name)
+    try click(window,at:name)
+    try click(window,at:name,count:2)
+    expectNoEditor()
+    #expect(pane.current == folder)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func folderDoubleClick() throws {
+    _ = NSApplication.shared
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let model = Browser()
+    let pane = model.active, folder = sandbox.a.child("Folder"), file = folder.child("inside.txt")
+    try Storage.mkdir(folder)
+    try sandbox.write(file)
+    for i in 1...40 { try sandbox.write(sandbox.a.child("Sample \(i)")) }
+    pane.index = 0
+    pane.tabs = [Tab(place:sandbox.a)]
+    pane.mode = .list
+    let parentRows = try Storage.list(sandbox.a,hidden:false)
+    let children = try Storage.list(folder,hidden:false)
+    pane.rows = parentRows
+    let view = NSHostingView(rootView:PaneView(pane:pane).environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:650,height:410),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.alphaValue = 0
+    window.makeKeyAndOrderFront(nil)
+    defer { window.orderOut(nil); pane.stopLoading() }
+    RunLoop.current.run(until:Date(timeIntervalSinceNow:0.15))
+    let policy = NSApp.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    defer { NSApp.setActivationPolicy(policy) }
+    NSApp.activate(ignoringOtherApps:true)
+    waitForKeyWindow(window)
+    try #require(window.isKeyWindow)
+    // Load both sets of rows before the next layout pass, as on a fast local disk.
+    // Retain the old table through layout so SwiftUI also processes its outgoing rows.
+    for mode in [Mode.list,.columns,.list] {
+        pane.mode = mode
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.1))
+        let table = try #require(tables(in:view).first { $0.numberOfColumns > 1 })
+        let cell = table.frameOfCell(atColumn:0,row:0)
+        let point = table.convert(NSPoint(x:cell.minX+38,y:cell.midY),to:nil)
+        try click(window,at:point)
+        #expect(pane.selection == [folder.id])
+        try click(window,at:point,count:2,settle:false)
+        try #require(pane.current == folder)
+        pane.stopLoading()
+        pane.rows = children
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.15))
+        view.layoutSubtreeIfNeeded()
+        #expect(pane.visible.map(\.id) == [file.id])
+        #expect(tables(in:view).first { $0.numberOfColumns > 1 }?.numberOfRows == 1)
+        #expect(pane.selection.isEmpty)
+        #expect(!(window.firstResponder is NSTextView))
+        withExtendedLifetime(table) {}
+        pane.back()
+        pane.stopLoading()
+        pane.rows = parentRows
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.15))
+        view.layoutSubtreeIfNeeded()
+        #expect(tables(in:view).first { $0.numberOfColumns > 1 }?.numberOfRows == parentRows.count)
+    }
+}
+
 @MainActor func tables(in view: NSView) -> [NSTableView] {
     if let table = view as? NSTableView { return [table] }
     return view.subviews.flatMap { tables(in:$0) }
 }
 
+@MainActor private func key(_ window: NSWindow, _ code: UInt16,_ characters: String) throws {
+    let event = try #require(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
+        timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
+        characters:characters,charactersIgnoringModifiers:characters,isARepeat:false,keyCode:code))
+    NSApp.sendEvent(event)
+}
+
 @MainActor private func click(_ window: NSWindow, at point: NSPoint, drift: CGFloat = 0,
-                              flags: NSEvent.ModifierFlags = [], count: Int = 1) throws {
+                              flags: NSEvent.ModifierFlags = [], count: Int = 1, settle: Bool = true) throws {
     let now = ProcessInfo.processInfo.systemUptime
     func event(_ type: NSEvent.EventType, after delay: TimeInterval) throws -> NSEvent {
         let x = point.x + (type == .leftMouseDown ? 0 : drift)
@@ -143,7 +342,7 @@ import SwiftUI
                                       until:.distantPast,inMode:.default,dequeue:true) {
         NSApp.sendEvent(next)
     }
-    RunLoop.current.run(until:Date(timeIntervalSinceNow:0.05))
+    if settle { RunLoop.current.run(until:Date(timeIntervalSinceNow:0.05)) }
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
@@ -233,12 +432,6 @@ import SwiftUI
         let rect = table.frameOfCell(atColumn:0,row:row)
         return table.convert(NSPoint(x:rect.minX + offset,y:rect.midY),to:nil)
     }
-    func key(_ code: UInt16,_ characters: String) throws {
-        let event = try #require(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],
-            timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:window.windowNumber,context:nil,
-            characters:characters,charactersIgnoringModifiers:characters,isARepeat:false,keyCode:code))
-        NSApp.sendEvent(event)
-    }
     let index = 2 // Favorites and Locations headers precede the test disk.
     // At 240 pt wide the tenth disclosure is well past the former 77 pt cap.
     try click(window,at:point(index+10,105))
@@ -248,18 +441,18 @@ import SwiftUI
     try click(window,at:point(index+1,60))
     #expect(pane.current == child)
     #expect(model.tree.focused)
-    try key(124,"\u{F703}")
+    try key(window,124,"\u{F703}")
     #expect(model.tree.cursor == deep && pane.current == child)
-    try key(126,"\u{F700}")
+    try key(window,126,"\u{F700}")
     #expect(model.tree.cursor == child)
-    try key(125,"\u{F701}")
+    try key(window,125,"\u{F701}")
     #expect(model.tree.cursor == deep)
-    try key(123,"\u{F702}")
+    try key(window,123,"\u{F702}")
     #expect(model.tree.cursor == deep && !model.tree.expanded.contains(deep))
-    try key(123,"\u{F702}")
+    try key(window,123,"\u{F702}")
     #expect(model.tree.cursor == child)
-    try key(124,"\u{F703}")
-    try key(36,"\r")
+    try key(window,124,"\u{F703}")
+    try key(window,36,"\r")
     #expect(pane.current == deep)
     #expect(pane.tabs[0].past == [root,child])
     try click(window,at:point(index+1,60))
