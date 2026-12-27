@@ -52,3 +52,127 @@ import Testing
     #expect(control.snapshot.fraction == 0.25)
     #expect(parser.error == "offline")
 }
+
+@Test func stagedCopyCleanupAndLateCollision() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.b.child("file")
+    let to = try #require(file.url)
+    let control = TransferControl()
+    #expect(throws:CancellationError.self) {
+        try TransferEngine.stage(to,control) { payload in
+            try Data("partial".utf8).write(to:payload)
+            control.cancel()
+        }
+    }
+    #expect(try fm.contentsOfDirectory(atPath:s.b.path).isEmpty)
+    #expect(throws:Problem.self) {
+        try TransferEngine.stage(to,TransferControl()) { payload in
+            try Data("finished".utf8).write(to:payload)
+            try s.write(file,"someone else")
+        }
+    }
+    #expect(try fm.contentsOfDirectory(atPath:s.b.path) == ["file"])
+    #expect(try String(contentsOf:to,encoding:.utf8) == "someone else")
+}
+
+@Test func transferRateAndETA() {
+    var rate = TransferRate()
+    rate.sample(0,at:1)
+    let progress = TransferProgress(phase:.copying,bytes:100,total:400)
+    #expect(rate.remaining(progress) == nil)
+    rate.sample(100,at:2)
+    #expect(rate.bytesPerSecond == 100)
+    #expect(rate.remaining(progress) == 3)
+    #expect(rate.remaining(TransferProgress()) == nil)
+    rate.sample(0,at:3)
+    #expect(rate.bytesPerSecond == 0)
+}
+
+@MainActor private func waitForTransfer(_ done: () -> Bool) async throws {
+    let deadline = ContinuousClock.now.advanced(by:.seconds(8))
+    while !done() && ContinuousClock.now < deadline { try await Task.sleep(for:.milliseconds(10)) }
+    try #require(done())
+}
+
+@Test @MainActor func failureContinuationRetryAndHistory() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let pairs = ["first","collision","last"].map { (s.a.child($0),s.b.child($0)) }
+    for pair in pairs { try s.write(pair.0) }
+    try s.write(pairs[1].1,"original")
+    manager.verifyCopies = true
+    app.enqueue(pairs)
+    try await waitForTransfer { !manager.hasWork }
+    #expect(manager.history.map(\.outcome) == [.completed,.failed,.completed])
+    #expect(try Storage.exists(pairs[2].1))
+    #expect(try String(contentsOf:pairs[1].1.url!,encoding:.utf8) == "original")
+    let failed = try #require(manager.history.first { $0.outcome == .failed })
+    #expect(failed.diagnostic != nil)
+    #expect(app.inspector && app.inspectorPage == 1)
+    try fm.removeItem(at:pairs[1].1.url!)
+    app.retry(failed.item)
+    try await waitForTransfer { !manager.hasWork }
+    #expect(manager.history.first?.outcome == .completed)
+    #expect(manager.history.first?.id != failed.id)
+    #expect(try String(contentsOf:pairs[1].1.url!,encoding:.utf8) == "Hello")
+    let restored = TransferManager(defaults:defaults)
+    #expect(restored.verifyCopies && !restored.hasWork)
+    #expect(restored.history.map(\.id) == manager.history.map(\.id))
+    #expect(restored.history.allSatisfy { $0.diagnostic == nil })
+    restored.clearHistory()
+    #expect(TransferManager(defaults:defaults).history.isEmpty)
+}
+
+@Test @MainActor func reorderHoldResumeAndCancel() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let items = ["a","b","c","d"].map { Transfer(Place("/" + $0),Place("/other/" + $0)) }
+    let manager = TransferManager(defaults:defaults) { _,_ in }
+    manager.pauseQueue(true)
+    manager.enqueue(items)
+    manager.reorder(items[1].id,by:-1)
+    manager.reorder(items[1].id,by:-1)
+    manager.toggleHold(items[2].id)
+    manager.cancel(items[3].id)
+    #expect(manager.pending == [items[1],items[0],items[2]])
+    manager.pauseQueue(false)
+    try await waitForTransfer { manager.running == nil }
+    #expect(manager.pending == [items[2]])
+    #expect(manager.history.map(\.item) == [items[0],items[1],items[3]])
+    #expect(manager.history.last?.outcome == .cancelled)
+    manager.toggleHold(items[2].id)
+    try await waitForTransfer { !manager.hasWork }
+    #expect(manager.history.first?.item == items[2])
+}
+
+@Test @MainActor func inFlightPauseAndCancel() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let gate = DispatchSemaphore(value:0)
+    let manager = TransferManager(defaults:defaults) { _, control in
+        _ = gate.wait(timeout:.now() + 5)
+        try control.checkpoint()
+    }
+    let first = Transfer(Place("/one"),Place("/other/one"))
+    let second = Transfer(Place("/two"),Place("/other/two"))
+    manager.enqueue([first,second])
+    manager.toggleHold(first.id)
+    gate.signal()
+    #expect(manager.isHeld)
+    manager.toggleHold(first.id)
+    try await waitForTransfer { manager.running == second }
+    manager.toggleHold(second.id)
+    gate.signal()
+    manager.cancel(second.id)
+    try await waitForTransfer { !manager.hasWork }
+    #expect(manager.history.map(\.outcome) == [.cancelled,.completed])
+    #expect(manager.held.isEmpty)
+}

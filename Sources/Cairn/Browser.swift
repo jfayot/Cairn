@@ -266,18 +266,6 @@ enum Dialog: String, Identifiable {
     }
 }
 
-struct Job: Identifiable {
-    let id = UUID()
-    var title: String {
-        let values = ["count":String(items.count), "destination":items.first?.1.parent.title ?? ""]
-        return moving ? tr("job.move",values) : tr("job.copy",values)
-    }
-    let items: [(Place,Place)]
-    let moving: Bool
-    func involves(_ matches: (Place) -> Bool) -> Bool {
-        items.contains { matches($0.0) || matches($0.1) }
-    }
-}
 @MainActor @Observable final class Browser {
     let shell = TerminalSession()
     let tree = FolderTree()
@@ -322,11 +310,8 @@ struct Job: Identifiable {
     var editing: Entry?
     var trash = [Place]()
     var history = [String]()
-    var pending = [Job]()
-    var running: Job?
-    var progress = 0
-    var paused = false
-    var cancel = false
+    let transfers: TransferManager
+    @ObservationIgnored private var transferRefresh: Task<Void,Never>?
     var tasks = 0
     var favorites: [Place] = read("favorites") ?? []
     var hiddenFavorites: [String] = read("hiddenFavorites") ?? []
@@ -337,8 +322,9 @@ struct Job: Identifiable {
     var openRemotes: [String] {
         Set((left.tabs + right.tabs).compactMap(\.place.remote)).sorted()
     }
-    var busy: Bool { running != nil || tasks > 0 || unmounting != nil }
-    init() {
+    var busy: Bool { transfers.hasWork || tasks > 0 || unmounting != nil }
+    init(manager: TransferManager? = nil) {
+        transfers = manager ?? TransferManager()
         // Layout is remembered automatically; observers do not fire during init, so restore the values directly.
         let d = UserDefaults.standard
         isLeft = d.object(forKey:"layoutIsLeft") as? Bool ?? true
@@ -359,8 +345,9 @@ struct Job: Identifiable {
             left.tabs = [Tab(place: startup("startupLeft",fallback:home.path))]
             right.tabs = [Tab(place: startup("startupRight",fallback:home.appendingPathComponent("Downloads").path))]
         }
+        transfers.finished = { [weak self] entry in self?.report(entry) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop() }
+            MainActor.assumeIsolated { self?.saveSession(); self?.shell.stop(); self?.transfers.saveHistory() }
         }
     }
     func saveSession() {
@@ -401,7 +388,7 @@ struct Job: Identifiable {
     }
     private func canLeave(_ name: String, matches: (Place) -> Bool) -> Bool {
         guard unmounting == nil else { return false }
-        guard tasks == 0, running?.involves(matches) != true, !pending.contains(where:{ $0.involves(matches) }) else {
+        guard tasks == 0, !transfers.involves(matches) else {
             fail(tr("error.volumeBusy",["name":name]))
             return false
         }
@@ -457,34 +444,38 @@ struct Job: Identifiable {
             if refreshAfter { refresh() }
         }
     }
-    func enqueue(_ items: [(Place,Place)], move: Bool = false) {
-        guard !items.isEmpty else { return }
-        let job = Job(items:items,moving:move)
-        if let unmounting, job.involves(unmounting.contains) {
+    func enqueue(_ items: [(Place,Place)], move: Bool = false, verify: Bool? = nil) {
+        let jobs = items.map { Transfer($0.0,$0.1,moving:move,verify:verify ?? transfers.verifyCopies) }
+        if let unmounting, jobs.contains(where:{ $0.involves(unmounting.contains) }) {
             fail(tr("error.unmounting",["name":unmounting.name]))
             return
         }
-        pending.append(job)
-        start()
+        transfers.enqueue(jobs)
     }
-    func start() {
-        guard running == nil, !paused, !pending.isEmpty else { return }
-        let job = pending.removeFirst()
-        running = job; progress = 0; cancel = false
-        Task {
-            for (src,dst) in job.items {
-                if cancel { break }
-                do {
-                    try await Task.detached { try Storage.transfer(src, to: dst, moving: job.moving) }.value
-                    log("✓ \(src.id) → \(dst.id)")
-                } catch {
-                    fail(error.localizedDescription); break
-                }
-                progress += 1
-            }
-            running = nil; refresh(); start()
+
+    func retry(_ item: Transfer) {
+        enqueue([(item.source,item.destination)],move:item.moving,verify:item.verify)
+    }
+
+    private func report(_ entry: TransferRecord) {
+        let route = entry.item.source.id + " → " + entry.item.destination.id
+        switch entry.outcome {
+        case .completed: log("✓ " + route)
+        case .cancelled: log(tr("transfer.cancelled") + " · " + route)
+        case .failed:
+            log(route + " — " + (entry.diagnostic ?? tr("transfer.failed")))
+            inspectorPage = 1
+            inspector = true
+        }
+        // Coalesce refreshes across a selection. Pausing the queue must still show
+        // changes that have already landed, including changes to remote folders.
+        transferRefresh?.cancel()
+        transferRefresh = Task { [weak self] in
+            do { try await Task.sleep(for:.milliseconds(350)) } catch { return }
+            self?.refresh()
         }
     }
+
     func send(_ move: Bool) {
         let target = other.current
         enqueue(selected.map { ($0.place,target.child($0.name)) }, move: move)

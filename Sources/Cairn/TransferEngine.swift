@@ -118,23 +118,30 @@ enum TransferEngine {
         try checkSpace(total,available:capacity.map { Int64($0) })
         try control.checkpoint()
 
+        try stage(to,control) { payload in
+            control.update(.init(phase:.copying,total:total))
+            if let from = source.url {
+                try LocalCopy(control:control,total:total).copy(from,payload)
+                if item.verify {
+                    control.update(.init(phase:.verifying,bytes:total,total:total))
+                    try verify(from,payload,control)
+                }
+            } else {
+                try remote(source,Place(payload.path),moving:false,control:control)
+            }
+            control.update(.init(phase: item.verify ? .verifying : .copying, bytes:total,total:total))
+        }
+    }
+
+    static func stage(_ to: URL, _ control: TransferControl, copy: (URL) throws -> Void) throws {
+        let parent = to.deletingLastPathComponent()
         // Publish only a complete, verified payload. Never remove a user destination,
         // even if another program creates it while the transfer is running.
         let stage = parent.appendingPathComponent(".cairn-transfer-" + UUID().uuidString)
         try fm.createDirectory(at:stage,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:stage) }
         let payload = stage.appendingPathComponent("payload")
-        control.update(.init(phase:.copying,total:total))
-        if let from = source.url {
-            try LocalCopy(control:control,total:total).copy(from,payload)
-            if item.verify {
-                control.update(.init(phase:.verifying,bytes:total,total:total))
-                try verify(from,payload,control)
-            }
-        } else {
-            try remote(source,Place(payload.path),moving:false,control:control)
-        }
-        control.update(.init(phase: item.verify ? .verifying : .copying, bytes:total,total:total))
+        try copy(payload)
         try control.checkpoint()
         try publish(payload,to)
     }
@@ -251,7 +258,7 @@ private final class LocalCopy {
         guard copyfile_state_set(state,UInt32(COPYFILE_STATE_STATUS_CTX),context) == 0,
               copyfile_state_set(state,UInt32(COPYFILE_STATE_STATUS_CB),unsafeBitCast(callback,to:UnsafeRawPointer.self)) == 0
         else { throw POSIXError(.EINVAL) }
-        let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW | COPYFILE_CLONE)
+        let flags = copyfile_flags_t(COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW | COPYFILE_CLONE | COPYFILE_EXCL)
         let result = copyfile(source.path,target.path,state,flags)
         let code = failure ?? errno
         try control.checkpoint()

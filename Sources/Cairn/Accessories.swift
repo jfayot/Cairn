@@ -296,23 +296,7 @@ struct Inspector: View {
                     }.padding(.horizontal,12)
                 } else { Text(tr("inspector.empty")).foregroundStyle(.secondary) }
             case 1:
-                if let job = app.running {
-                    Text(job.title)
-                    ProgressView(value:Double(app.progress),total:Double(job.items.count)).padding(.horizontal)
-                        .help(tr("help.progress",["done":String(app.progress),"total":String(job.items.count)]))
-                    Button(tr("inspector.stop")) { app.cancel = true }.help(tr("help.stop"))
-                } else if app.pending.isEmpty { Text(tr("inspector.noTransfers")).foregroundStyle(.secondary) }
-                Toggle(tr("inspector.pause"),isOn:$app.paused)
-                    .help(app.paused ? tr("help.resume") : tr("help.pause"))
-                    .onChange(of:app.paused) { _,_ in app.start() }
-                List(app.pending) { j in
-                    HStack {
-                        Text(j.title).help(j.title)
-                        Spacer()
-                        Button("×") { app.pending.removeAll { $0.id == j.id } }
-                            .accessibilityLabel(tr("help.removeTransfer")).help(tr("help.removeTransfer"))
-                    }
-                }
+                TransferInspector(manager:app.transfers)
             default:
                 List(Array(app.history.enumerated()),id:\.offset) { _,line in Text(line).font(.caption).textSelection(.enabled) }
             }

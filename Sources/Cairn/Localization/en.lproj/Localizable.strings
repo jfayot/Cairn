@@ -161,9 +161,8 @@
 "inspector.log" = "Log";
 "inspector.modified" = "Modified";
 "inspector.empty" = "Select an item.";
-"inspector.stop" = "Stop After This Item";
 "inspector.noTransfers" = "No transfers";
-"inspector.pause" = "Pause Queue";
+"inspector.pause" = "Queue paused";
 
 /* Pane */
 "pane.search" = "Search · {query}";
@@ -296,8 +295,6 @@
 "inspection.extract" = "Extract to a New Folder";
 
 /* Job */
-"job.copy" = "Copy · {count} → {destination}";
-"job.move" = "Move · {count} → {destination}";
 
 /* Log */
 "log.create" = "Create {name}";
@@ -348,7 +345,7 @@
 "help.terminal" = "Open Terminal in the current folder (⇧⌘T)";
 "help.git" = "Show Git actions for the current folder";
 "help.search" = "Search this folder and its subfolders (⌘F)";
-"help.activity" = "View current and queued transfers";
+"help.activity" = "View transfers, retry failures and manage the queue";
 "help.showInspector" = "Show the inspector (⌘I)";
 "help.hideInspector" = "Hide the inspector (⌘I)";
 "help.ancestors" = "Show earlier folders in this path";
@@ -365,11 +362,9 @@
 "help.saveWorkspace" = "Save both panes’ tabs and views as a workspace";
 "help.info" = "Preview the selected item and view its details";
 "help.log" = "View operations and errors from this session";
-"help.progress" = "Items transferred · {done} of {total}";
-"help.stop" = "Skip the rest of this batch after the current item";
-"help.pause" = "Finish the current batch before pausing the queue";
+"help.pause" = "Pause the queue after the current item";
 "help.resume" = "Resume queued transfers";
-"help.removeTransfer" = "Remove this transfer from the queue";
+"help.removeTransfer" = "Cancel this transfer";
 "help.language" = "Choose the language for Cairn";
 "help.appearance" = "Match macOS or use light or dark mode";
 "help.hidden" = "Include hidden files and folders in both panes";
@@ -406,3 +401,34 @@
 "transfer.space" = "This copy needs {required}. The destination has {free} available.";
 "transfer.unsupported" = "Cannot copy the special file “{name}”.";
 "transfer.mismatch" = "Verification failed for “{name}”. The copy was discarded.";
+"transfer.queue" = "Queue ({count})";
+"transfer.completed" = "Completed";
+"transfer.failed" = "Failed";
+"transfer.cancelled" = "Cancelled";
+"transfer.paused" = "Paused";
+"transfer.verifying" = "Checking SHA-256…";
+"transfer.verified" = "Verified";
+"transfer.copying" = "Copying";
+"transfer.moving" = "Moving";
+"transfer.preparing" = "Preparing…";
+"transfer.stopping" = "Cancelling…";
+"transfer.pause" = "Pause this transfer";
+"transfer.resume" = "Resume this transfer";
+"transfer.retry" = "Retry";
+"transfer.up" = "Move up";
+"transfer.down" = "Move down";
+"transfer.clear" = "Clear Transfer History";
+"transfer.confirmClear" = "Clear transfer history, including failed items?";
+"transfer.history" = "History";
+"transfer.failuresOnly" = "Show failures only";
+"transfer.verify" = "Verify new local copies (SHA-256)";
+"transfer.remaining" = "Estimated time remaining";
+"transfer.options" = "Transfer options";
+"transfer.quit" = "Transfers are still in the queue";
+"transfer.quitDetail" = "Quitting cancels unfinished items. A remote server may keep files it has already received.";
+"transfer.stay" = "Keep Cairn Open";
+"transfer.quitCancel" = "Cancel Transfers and Quit";
+"guide.transfers" = "Transfers";
+"guide.transferControls" = "Open Activity in the toolbar. Pause or cancel the current item, or move waiting items up and down. Pausing the queue lets the current transfer finish. A paused waiting item lets other items pass.";
+"guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and rclone transfers are excluded.";
+"guide.transferHistory" = "A failure leaves the remaining queue intact. Resolve the problem, then click Retry to start that item again. Check the destination first for partial remote folders. Cairn remembers the last 200 results and paths on this Mac. Clear them in the options menu.";

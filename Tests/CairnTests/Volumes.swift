@@ -2,6 +2,14 @@ import Foundation
 import Testing
 @testable import Cairn
 
+@MainActor private func browserWithBlockedTransfers(_ defaults: UserDefaults) -> Browser {
+    Browser(manager:TransferManager(defaults:defaults) { _, control in
+        // Hold the worker until the test cancels it. Never touch a live share.
+        control.pause(true)
+        try control.checkpoint()
+    })
+}
+
 @Test func mountedLocationKinds() {
     let url = URL(fileURLWithPath:"/Volumes/Camera")
     #expect(MountedVolume.classify(url,local:true,removable:true,ejectable:false,internalDevice:true) == .removable)
@@ -47,20 +55,27 @@ import Testing
 @Test @MainActor func unmountRefusalAndFailure() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let volume = MountedVolume(url:s.a.url!,name:"Camera",kind:.removable,mountID:NSNumber(value:42))
-    let app = Browser()
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let app = browserWithBlockedTransfers(defaults)
     app.left.tabs = [Tab(place:s.a)]
     app.right.tabs = [Tab(place:s.b)]
-    let transfer = Job(items:[(s.b.child("file"),s.a.child("file"))],moving:false)
-    app.pending = [transfer]
+    let transfer = (s.b.child("file"),s.a.child("file"))
+    app.transfers.pauseQueue(true)
+    app.enqueue([transfer])
     await app.unmount(volume) { _ in Issue.record("Transfer to the volume is queued") }
     #expect(app.error == tr("error.volumeBusy",["name":"Camera"]))
-    app.pending = []
-    app.running = Job(items:[(s.a.child("other"),s.b.child("other"))],moving:true)
+    app.transfers.cancel(try #require(app.transfers.pending.first?.id))
+    app.transfers.pauseQueue(false)
+    app.enqueue([(s.a.child("other"),s.b.child("other"))],move:true)
+    #expect(app.transfers.running != nil)
     await app.unmount(volume) { _ in Issue.record("Transfer from the volume is running") }
-    app.running = nil
+    app.transfers.cancel(try #require(app.transfers.running?.id))
+    while app.transfers.running != nil { await Task.yield() }
     await app.unmount(volume) { _ in
-        app.enqueue(transfer.items)
-        #expect(app.pending.isEmpty && app.running == nil)
+        app.enqueue([transfer])
+        #expect(!app.transfers.hasWork)
         #expect(app.error == tr("error.unmounting",["name":volume.name]))
         throw Problem("Disk in use")
     }
@@ -75,14 +90,18 @@ import Testing
 @Test @MainActor func disconnectNetworkShare() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let share = MountedVolume(url:s.a.url!,name:"Team",kind:.network,mountID:NSNumber(value:7))
-    let app = Browser()
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let app = browserWithBlockedTransfers(defaults)
     let other = Place(s.a.path + "-archive")
     app.left.tabs = [Tab(place:s.a),Tab(place:other)]
     app.right.tabs = [Tab(place:s.b),Tab(place:s.a.child("docs"))]
-    app.pending = [Job(items:[(s.a.child("report"),s.b.child("report"))],moving:false)]
+    app.transfers.pauseQueue(true)
+    app.enqueue([(s.a.child("report"),s.b.child("report"))])
     await app.unmount(share) { _ in Issue.record("Queued transfer must prevent disconnect") }
     #expect(app.error == tr("error.volumeBusy",["name":share.name]))
-    app.pending = []
+    app.transfers.cancel(try #require(app.transfers.pending.first?.id))
     await app.unmount(share) { _ in throw Problem("Share busy") }
     await app.left.task?.value
     #expect(app.left.current == s.a)
@@ -97,18 +116,22 @@ import Testing
     #expect(app.history.first?.contains(tr("sidebar.disconnect",["name":"Team"])) == true)
 }
 
-@Test @MainActor func disconnectOpenProfile() {
-    let app = Browser()
+@Test @MainActor func disconnectOpenProfile() async throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let app = browserWithBlockedTransfers(defaults)
     let remote = Place("/docs",on:"lab"), other = Place("/docs",on:"lab2")
     app.left.tabs = [Tab(place:remote),Tab(place:other)]
     app.right.tabs = [Tab(place:Place("/docs")),Tab(place:remote.parent)]
     app.favorites = [remote]
     #expect(app.openRemotes == ["lab","lab2"])
-    app.running = Job(items:[(Place("/local"),remote.child("file"))],moving:false)
+    app.enqueue([(Place("/local"),remote.child("file"))])
     app.disconnect(remote:"lab")
     #expect(app.left.current == remote)
     #expect(app.error == tr("error.volumeBusy",["name":"lab"]))
-    app.running = nil
+    app.transfers.cancel(try #require(app.transfers.running?.id))
+    while app.transfers.running != nil { await Task.yield() }
     app.disconnect(remote:"lab")
     app.left.stopLoading()
     #expect(app.openRemotes == ["lab2"])
