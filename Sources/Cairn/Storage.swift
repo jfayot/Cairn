@@ -413,6 +413,33 @@ enum Storage {
         try bytes.write(to:local,options:.atomic)
         if item.remote != nil { _ = try Tool.cloud("copyto",[local.path,item.id]) }
     }
+    // Finder-style duplicate name: insert the localized "copy" marker before
+    // the extension for files, and continue the numbering when duplicating a copy.
+    static func duplicateName(_ name: String, folder: Bool, suffix: String,
+                              isTaken: (String) throws -> Bool) throws -> String {
+        let ns = name as NSString
+        let ext = folder ? "" : ns.pathExtension
+        var base = ext.isEmpty ? name : ns.deletingPathExtension
+        let marker = " " + suffix
+        var number = 1
+        if let range = base.range(of:marker,options:.backwards), range.lowerBound > base.startIndex {
+            let rest = base[range.upperBound...]
+            if rest.isEmpty {
+                base = String(base[..<range.lowerBound])
+                number = 2
+            } else if rest.hasPrefix(" "), let value = Int(rest.dropFirst()), value >= 2,
+                      String(value) == String(rest.dropFirst()) {
+                base = String(base[..<range.lowerBound])
+                number = value + 1
+            }
+        }
+        while true {
+            let label = number == 1 ? suffix : "\(suffix) \(number)"
+            let candidate = ext.isEmpty ? "\(base) \(label)" : "\(base) \(label).\(ext)"
+            if try !isTaken(candidate) { return candidate }
+            number += 1
+        }
+    }
     static func renamePlan(_ entries: [Entry], find: String, replacement: String, prefix: String) throws -> [(Place,Place)] {
         var seen = Set<Place>()
         return try entries.enumerated().compactMap { idx, e in

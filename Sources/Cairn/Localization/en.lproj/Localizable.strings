@@ -52,6 +52,7 @@
 "menu.copyFiles" = "Copy Files";
 "menu.pasteFiles" = "Paste Files";
 "menu.rename" = "Rename…";
+"menu.duplicate" = "Duplicate";
 "menu.trash" = "Move to Trash";
 "menu.saveWorkspace" = "Save Workspace…";
 "menu.openWith" = "Open With";
@@ -66,6 +67,7 @@
 "menu.compress" = "Compress";
 "menu.extract" = "Extract";
 "menu.paste" = "Paste";
+"duplicate.copy" = "copy";
 
 /* Toolbar */
 "toolbar.sidebar" = "Sidebar";

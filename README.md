@@ -15,7 +15,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Save your workspace** with tabs and view settings for both panes. Enable session restore to reopen each pane’s active tab and browsing history at launch.
 - **Organize files** with Finder tags. Show hidden items and sort by name, size, modification date or kind.
 - **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
-- **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local and SSH files between panes and confirm before moving items to the Trash.
+- **Create, copy, duplicate and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local and SSH files between panes and confirm before moving items to the Trash.
 - **Rename files in batches** with find and replace, optional prefixes, automatic numbering and a preview of the new names.
 - **[Manage transfers](#managing-transfers)** in Activity. Track bytes, speed and time remaining, pause or cancel individual items, reorder the queue and retry failures.
 - **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
@@ -71,6 +71,7 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘⇧C / ⌘⇧M | Copy / move the selection to the other pane |
 | ⌘⌥C / ⌘⌥V | Copy / paste local files |
 | ⌘⇧R | Rename, with a preview for multiple items |
+| ⇧⌘D | Duplicate the selection |
 | ⌘⇧S | Compare folder trees |
 | ⌥⌘G / ⌘↩ | Git Status & Changes / commit staged changes in the Git sheet |
 | ⌘⇧. | Toggle hidden files |

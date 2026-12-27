@@ -73,6 +73,22 @@ struct Sandbox {
     #expect(plan.map { $0.1.title } == ["001_a.md","002_b.md"])
     #expect(throws:Problem.self) { try Storage.renamePlan(items,find:"a",replacement:"b",prefix:"") }
 }
+@Test func duplicateNaming() throws {
+    func name(_ name: String, folder: Bool = false, taken: Set<String> = [], suffix: String = "copy") throws -> String {
+        try Storage.duplicateName(name,folder:folder,suffix:suffix) { taken.contains($0) }
+    }
+    #expect(try name("report.pdf") == "report copy.pdf")
+    #expect(try name("report.pdf",taken:["report copy.pdf"]) == "report copy 2.pdf")
+    #expect(try name("report.pdf",taken:["report copy.pdf","report copy 2.pdf"]) == "report copy 3.pdf")
+    #expect(try name("report copy.pdf") == "report copy 2.pdf")
+    #expect(try name("report copy 2.pdf") == "report copy 3.pdf")
+    #expect(try name("Docs",folder:true) == "Docs copy")
+    #expect(try name("Docs",folder:true,taken:["Docs copy","Docs copy 2"]) == "Docs copy 3")
+    #expect(try name("Docs copy",folder:true) == "Docs copy 2")
+    #expect(try name(".env") == ".env copy")
+    #expect(try name("archive.tar.gz") == "archive.tar copy.gz")
+    #expect(try name("Rapport.pdf",taken:["Rapport copie.pdf"],suffix:"copie") == "Rapport copie 2.pdf")
+}
 @Test func zipRoundTrip() throws {
     let s = try Sandbox(); defer { s.clean() }
     try s.write(s.a.child("-t.txt"))

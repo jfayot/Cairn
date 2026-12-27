@@ -322,6 +322,7 @@ enum Dialog: String, Identifiable {
     let transfers: TransferManager
     @ObservationIgnored private var transferRefresh: Task<Void,Never>?
     var tasks = 0
+    @ObservationIgnored private var duplicatePending = false
     var recentSSH: [String] = read("recentSSH") ?? [] {
         didSet { save(recentSSH,"recentSSH") }
     }
@@ -608,6 +609,41 @@ enum Dialog: String, Identifiable {
         let target = active.current
         let files = NSPasteboard.general.readObjects(forClasses:[NSURL.self], options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
         enqueue(files.map { (Place($0.path),target.child($0.lastPathComponent)) })
+    }
+    func duplicate() {
+        let entries = selected
+        guard !entries.isEmpty, !duplicatePending else { return }
+        duplicatePending = true
+        let suffix = tr("duplicate.copy")
+        let reserved = Set(transfers.pending.map(\.destination) + (transfers.running.map { [$0.destination] } ?? []))
+        tasks += 1
+        Task {
+            defer {
+                tasks -= 1
+                duplicatePending = false
+            }
+            do {
+                let pairs = try await Task.detached(priority:.userInitiated) {
+                    var planned = Set<Place>()
+                    var pairs = [(Place,Place)]()
+                    for entry in entries {
+                        let parent = entry.place.parent
+                        let name = try Storage.duplicateName(entry.name, folder: entry.folder, suffix: suffix) { name in
+                            let dest = parent.child(name)
+                            if reserved.contains(dest) || planned.contains(dest) { return true }
+                            return try Storage.exists(dest)
+                        }
+                        let dest = parent.child(name)
+                        planned.insert(dest)
+                        pairs.append((entry.place,dest))
+                    }
+                    return pairs
+                }.value
+                enqueue(pairs)
+            } catch {
+                fail(error.localizedDescription)
+            }
+        }
     }
     func remove() {
         let files = trash

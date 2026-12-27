@@ -149,7 +149,8 @@ struct HelpGuide: View {
                     switchPane,("⌘I",tr("menu.inspector")),("⌘D",tr("menu.favorite")),integrated,terminal] + treeKeys
         case .operations:
             return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),git,files,folders,
-                    ("⌥⌘C",tr("menu.copyFiles")),("⌥⌘V",tr("menu.pasteFiles")),("⇧⌘R",tr("menu.rename")),("⌘⌫",tr("menu.trash"))]
+                    ("⌥⌘C",tr("menu.copyFiles")),("⌥⌘V",tr("menu.pasteFiles")),("⇧⌘R",tr("menu.rename")),
+                    ("⇧⌘D",tr("menu.duplicate")),("⌘⌫",tr("menu.trash"))]
         }
     }
 

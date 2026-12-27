@@ -158,6 +158,39 @@ import Testing
     #expect(manager.pending.first?.moving == true)
 }
 
+@Test @MainActor func duplicateSelection() async throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    let app = Browser(manager:manager)
+    app.left.tabs = [Tab(place:s.a)]
+    app.right.tabs = [Tab(place:s.b)]
+    let report = s.a.child("report.txt"), folder = s.a.child("Folder")
+    try s.write(report,"report")
+    try Storage.mkdir(folder)
+    try s.write(folder.child("inside"),"inside")
+    app.left.rows = [Entry(place:report,folder:false),Entry(place:folder,folder:true)]
+    app.left.selection = [report.id,folder.id]
+    manager.pauseQueue(true)
+    app.duplicate()
+    try await waitForTransfer { manager.pending.count == 2 && app.tasks == 0 }
+    #expect(Set(manager.pending.map(\.destination)) == [s.a.child("report copy.txt"),s.a.child("Folder copy")])
+    app.duplicate()
+    try await waitForTransfer { manager.pending.count == 4 && app.tasks == 0 }
+    #expect(Set(manager.pending.map(\.destination)).isSuperset(of:[s.a.child("report copy 2.txt"),s.a.child("Folder copy 2")]))
+    manager.pauseQueue(false)
+    try await waitForTransfer { manager.history.count == 4 && !manager.hasWork }
+    #expect(manager.history.allSatisfy { $0.outcome == .completed })
+    #expect(try String(contentsOf:s.a.child("report copy.txt").url!,encoding:.utf8) == "report")
+    #expect(try String(contentsOf:s.a.child("report copy 2.txt").url!,encoding:.utf8) == "report")
+    #expect(try String(contentsOf:s.a.child("Folder copy/inside").url!,encoding:.utf8) == "inside")
+    #expect(try String(contentsOf:s.a.child("Folder copy 2/inside").url!,encoding:.utf8) == "inside")
+    #expect(try String(contentsOf:report.url!,encoding:.utf8) == "report")
+    #expect(app.error == nil)
+}
+
 @Test @MainActor func paneDropCopiesFiles() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let suite = UUID().uuidString

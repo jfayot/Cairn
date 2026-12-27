@@ -208,6 +208,8 @@ struct Shortcuts: Commands {
             Button(tr("menu.pasteFiles")) { app.paste() }.keyboardShortcut("v",modifiers:[.command,.option])
             Button(tr("menu.rename")) { app.show(app.selected.count == 1 ? .rename : .multi,app.selected.first?.name ?? "") }
                 .keyboardShortcut("r",modifiers:[.command,.shift]).disabled(app.selected.isEmpty)
+            Button(tr("menu.duplicate")) { app.duplicate() }
+                .keyboardShortcut("d",modifiers:[.command,.shift]).disabled(app.selected.isEmpty)
             Button(tr("menu.trash")) { app.trash = app.selected.map(\.place) }
                 .keyboardShortcut(.delete).disabled(app.selected.isEmpty || app.active.current.remote != nil)
         }

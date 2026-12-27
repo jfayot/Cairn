@@ -540,6 +540,7 @@ struct FileMenu: View {
             }
             Divider()
             Button(tr("menu.rename")) { select(); app.show(ids.count == 1 ? .rename : .multi,item.name) }
+            Button(tr("menu.duplicate")) { select(); app.duplicate() }
             if item.canSetPermissions {
                 Button(tr("ssh.chmod")) { select(); app.show(.permissions) }.disabled(ids.count != 1)
             }

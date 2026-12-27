@@ -52,6 +52,7 @@
 "menu.copyFiles" = "Copier les fichiers";
 "menu.pasteFiles" = "Coller les fichiers";
 "menu.rename" = "Renommer…";
+"menu.duplicate" = "Dupliquer";
 "menu.trash" = "Placer dans la corbeille";
 "menu.saveWorkspace" = "Enregistrer l’espace…";
 "menu.openWith" = "Ouvrir avec";
@@ -66,6 +67,7 @@
 "menu.compress" = "Compresser";
 "menu.extract" = "Extraire";
 "menu.paste" = "Coller";
+"duplicate.copy" = "copie";
 
 /* Toolbar */
 "toolbar.sidebar" = "Barre latérale";
