@@ -1,0 +1,218 @@
+import Foundation
+import Observation
+
+struct TransferRecord: Identifiable, Codable {
+    enum Outcome: String, Codable { case completed, failed, cancelled }
+    var id: UUID { item.id }
+    let item: Transfer
+    let outcome: Outcome
+    let date: Date
+    let bytes: Int64
+    // External tools may include private server details in their errors.
+    var diagnostic: String? = nil
+    private enum CodingKeys: CodingKey { case item, outcome, date, bytes }
+}
+
+struct TransferRate {
+    private var lastTime: TimeInterval?
+    private var lastBytes: Int64 = 0
+    private(set) var bytesPerSecond: Double = 0
+
+    mutating func sample(_ bytes: Int64, at now: TimeInterval) {
+        defer { lastTime = now; lastBytes = bytes }
+        guard let lastTime, now > lastTime, bytes >= lastBytes else { bytesPerSecond = 0; return }
+        let rate = Double(bytes - lastBytes) / (now - lastTime)
+        bytesPerSecond = bytesPerSecond == 0 ? rate : (0.75 * bytesPerSecond + 0.25 * rate)
+        if bytesPerSecond < 1 { bytesPerSecond = 0 }
+    }
+
+    func remaining(_ progress: TransferProgress) -> TimeInterval? {
+        guard bytesPerSecond > 0, progress.expected > progress.processed else { return nil }
+        return Double(progress.expected - progress.processed) / bytesPerSecond
+    }
+}
+
+@MainActor @Observable final class TransferManager {
+    private(set) var pending = [Transfer]()
+    private(set) var running: Transfer?
+    private(set) var held = Set<UUID>()
+    private(set) var paused = false
+    private(set) var cancelling = false
+    private(set) var progress = TransferProgress()
+    private(set) var rate = TransferRate()
+    private(set) var history: [TransferRecord]
+    private(set) var earlierFailures = [TransferRecord]()
+    var verifyCopies: Bool { didSet { defaults.set(verifyCopies,forKey:"verifyTransfers") } }
+
+    @ObservationIgnored var finished: ((TransferRecord) -> Void)?
+    @ObservationIgnored var dock: ((TransferProgress?,Bool) -> Void)?
+    @ObservationIgnored private var control: TransferControl?
+    @ObservationIgnored private var timer: Task<Void,Never>?
+    @ObservationIgnored private var saveTask: Task<Void,Never>?
+    @ObservationIgnored private var activity: NSObjectProtocol?
+    @ObservationIgnored private var whenStopped: (() -> Void)?
+    private let worker: TransferEngine.Worker
+    private let queue = DispatchQueue(label:"Cairn.Transfers",qos:.utility)
+    private let defaults: UserDefaults
+    private static let key = "transferHistory.v1"
+
+    init(defaults: UserDefaults = .standard,
+         worker: @escaping TransferEngine.Worker = { try TransferEngine.run($0,$1) }) {
+        self.defaults = defaults
+        self.worker = worker
+        verifyCopies = defaults.bool(forKey:"verifyTransfers")
+        history = defaults.data(forKey:Self.key).flatMap {
+            try? JSONDecoder().decode([TransferRecord].self,from:$0)
+        } ?? []
+    }
+
+    var hasWork: Bool { running != nil || !pending.isEmpty }
+    var isHeld: Bool { running.map { held.contains($0.id) } ?? false }
+
+    func involves(_ matches: (Place) -> Bool) -> Bool {
+        running?.involves(matches) == true || pending.contains { $0.involves(matches) }
+    }
+
+    func enqueue(_ items: [Transfer]) {
+        guard !items.isEmpty, whenStopped == nil else { return }
+        pending.append(contentsOf:items)
+        start()
+    }
+
+    // Queue pause leaves a running transfer alone. Holding an individual waiting
+    // item lets subsequent items pass it, while an in-flight pause keeps its place.
+    func pauseQueue(_ value: Bool) {
+        paused = value
+        start()
+    }
+
+    func toggleHold(_ id: UUID) {
+        guard running?.id == id || pending.contains(where:{ $0.id == id }) else { return }
+        if !held.insert(id).inserted { held.remove(id) }
+        if running?.id == id {
+            control?.pause(isHeld)
+            rate = TransferRate()
+            dock?(progress,isHeld)
+        } else { start() }
+    }
+
+    func reorder(_ id: UUID, by offset: Int) {
+        guard let i = pending.firstIndex(where:{ $0.id == id }), pending.indices.contains(i + offset) else { return }
+        let item = pending.remove(at:i)
+        pending.insert(item,at:i + offset)
+    }
+
+    func cancel(_ id: UUID) {
+        if let item = running, item.id == id {
+            cancelling = true
+            control?.cancel()
+        } else if let i = pending.firstIndex(where:{ $0.id == id }) {
+            held.remove(id)
+            let item = pending.remove(at:i)
+            record(item,.cancelled,bytes:0)
+        }
+    }
+
+    func stopAll(completion: @escaping () -> Void) {
+        whenStopped = completion
+        let waiting = pending
+        pending.removeAll()
+        for item in waiting {
+            held.remove(item.id)
+            record(item,.cancelled,bytes:0)
+        }
+        if let running { cancel(running.id) } else { stopped() }
+    }
+
+    func clearHistory() {
+        history.removeAll()
+        earlierFailures.removeAll()
+        saveHistory()
+    }
+
+    func saveHistory() {
+        saveTask?.cancel()
+        saveTask = nil
+        if history.isEmpty { defaults.removeObject(forKey:Self.key) }
+        else if let data = try? JSONEncoder().encode(Array(history.prefix(200))) {
+            defaults.set(data,forKey:Self.key)
+        }
+    }
+
+    private func start() {
+        guard running == nil, !paused, whenStopped == nil,
+              let index = pending.firstIndex(where:{ !held.contains($0.id) }) else { return }
+        let item = pending.remove(at:index)
+        let token = TransferControl()
+        running = item
+        control = token
+        progress = TransferProgress()
+        rate = TransferRate()
+        if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options:.userInitiated,reason:"Cairn file transfers")
+        }
+        dock?(progress,false)
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for:.milliseconds(250)) } catch { return }
+                guard let self, self.running?.id == item.id else { return }
+                self.sample(token.snapshot)
+            }
+        }
+        queue.async { [worker, self] in
+            let result = Result { try worker(item,token) }
+            Task { @MainActor in
+                self.complete(item,result,bytes:token.snapshot.bytes)
+            }
+        }
+    }
+
+    private func sample(_ value: TransferProgress) {
+        if progress.phase != value.phase { rate = TransferRate() }
+        progress = value
+        if !isHeld { rate.sample(value.processed,at:ProcessInfo.processInfo.systemUptime) }
+        dock?(value,isHeld)
+    }
+
+    private func complete(_ item: Transfer, _ result: Result<Void,Error>, bytes: Int64) {
+        timer?.cancel()
+        timer = nil
+        control = nil
+        held.remove(item.id)
+        cancelling = false
+        running = nil
+        switch result {
+        case .success: record(item,.completed,bytes:bytes)
+        case .failure(let error) where error is CancellationError: record(item,.cancelled,bytes:bytes)
+        case .failure(let error): record(item,.failed,bytes:bytes,diagnostic:error.localizedDescription)
+        }
+        start()
+        if running == nil { stopped() }
+    }
+
+    private func stopped() {
+        if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
+        dock?(nil,false)
+        saveHistory()
+        let resume = whenStopped
+        whenStopped = nil
+        resume?()
+    }
+
+    private func record(_ item: Transfer, _ outcome: TransferRecord.Outcome, bytes: Int64, diagnostic: String? = nil) {
+        let entry = TransferRecord(item:item,outcome:outcome,date:Date(),bytes:bytes,diagnostic:diagnostic)
+        history.insert(entry,at:0)
+        // Keep every failed item retryable for this session, even in a large selection.
+        if history.count > 200 {
+            let removed = history.removeLast()
+            if removed.outcome == .failed { earlierFailures.append(removed) }
+        }
+        if saveTask == nil {
+            saveTask = Task { [weak self] in
+                do { try await Task.sleep(for:.seconds(1)) } catch { return }
+                self?.saveHistory()
+            }
+        }
+        finished?(entry)
+    }
+}

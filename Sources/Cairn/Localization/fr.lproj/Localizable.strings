@@ -161,9 +161,8 @@
 "inspector.log" = "Journal";
 "inspector.modified" = "Modifié";
 "inspector.empty" = "Sélectionnez un élément.";
-"inspector.stop" = "Arrêter après cet élément";
 "inspector.noTransfers" = "Aucun transfert";
-"inspector.pause" = "Suspendre la file";
+"inspector.pause" = "File d’attente suspendue";
 
 /* Pane */
 "pane.search" = "Recherche · {query}";
@@ -296,8 +295,6 @@
 "inspection.extract" = "Extraire dans un nouveau dossier";
 
 /* Job */
-"job.copy" = "Copier · {count} → {destination}";
-"job.move" = "Déplacer · {count} → {destination}";
 
 /* Log */
 "log.create" = "Créer {name}";
@@ -348,7 +345,7 @@
 "help.terminal" = "Ouvrir Terminal dans le dossier actuel (⇧⌘T)";
 "help.git" = "Afficher les commandes Git du dossier actuel";
 "help.search" = "Rechercher dans ce dossier et ses sous-dossiers (⌘F)";
-"help.activity" = "Afficher les transferts en cours et en attente";
+"help.activity" = "Suivre les transferts, relancer les échecs et gérer la file";
 "help.showInspector" = "Afficher l’inspecteur (⌘I)";
 "help.hideInspector" = "Masquer l’inspecteur (⌘I)";
 "help.ancestors" = "Afficher les dossiers précédents du chemin";
@@ -365,11 +362,9 @@
 "help.saveWorkspace" = "Enregistrer les onglets et les présentations des deux panneaux dans un espace";
 "help.info" = "Afficher un aperçu et les détails de l’élément sélectionné";
 "help.log" = "Consulter les opérations et les erreurs de cette session";
-"help.progress" = "Éléments transférés · {done} sur {total}";
-"help.stop" = "Arrêter ce lot après le transfert de l’élément en cours";
-"help.pause" = "Terminer le lot en cours avant de suspendre la file";
+"help.pause" = "Suspendre la file après le transfert en cours";
 "help.resume" = "Reprendre les transferts en attente";
-"help.removeTransfer" = "Retirer ce transfert de la file d’attente";
+"help.removeTransfer" = "Annuler ce transfert";
 "help.language" = "Choisir la langue de Cairn";
 "help.appearance" = "Suivre l’apparence de macOS ou choisir le mode clair ou sombre";
 "help.hidden" = "Inclure les fichiers et dossiers cachés dans les deux panneaux";
@@ -401,3 +396,40 @@
 "terminal.inaccessible" = "Accès impossible à {path}";
 "terminal.unavailable" = "Suivi du dossier indisponible";
 "guide.integratedTerminal" = "Dépliez le terminal en bas de la fenêtre et faites glisser son bord supérieur pour le redimensionner. Une fois replié, zsh reste actif. Dans Suivre, choisissez l’onglet actif ou épinglez un onglet de l’un des volets. Le terminal rejoint le dossier local à la prochaine invite vide. La commande cd ne modifie pas les volets. Fermer l’onglet épinglé désactive le suivi.";
+
+/* Transferts */
+"transfer.space" = "Cette copie nécessite {required}. Il reste {free} sur le volume de destination.";
+"transfer.unsupported" = "Impossible de copier le fichier spécial « {name} ».";
+"transfer.mismatch" = "Échec de la vérification de « {name} ». La copie a été supprimée.";
+"transfer.queue" = "File d’attente ({count})";
+"transfer.completed" = "Terminé";
+"transfer.failed" = "Échec";
+"transfer.cancelled" = "Annulé";
+"transfer.paused" = "En pause";
+"transfer.verifying" = "Vérification SHA-256…";
+"transfer.verified" = "Vérifié";
+"transfer.copying" = "Copie en cours";
+"transfer.moving" = "Déplacement";
+"transfer.preparing" = "Préparation…";
+"transfer.stopping" = "Annulation…";
+"transfer.pause" = "Suspendre ce transfert";
+"transfer.resume" = "Reprendre ce transfert";
+"transfer.retry" = "Réessayer";
+"transfer.up" = "Monter";
+"transfer.down" = "Descendre";
+"transfer.clear" = "Effacer l’historique des transferts";
+"transfer.confirmClear" = "Effacer l’historique des transferts, y compris les échecs ?";
+"transfer.history" = "Historique";
+"transfer.failuresOnly" = "Afficher uniquement les échecs";
+"transfer.verify" = "Vérifier les nouvelles copies locales (SHA-256)";
+"transfer.remaining" = "Temps restant estimé";
+"transfer.options" = "Options de transfert";
+"transfer.quit" = "Des transferts sont encore en attente";
+"transfer.quitDetail" = "Quitter annule les transferts inachevés. Un serveur distant peut conserver les fichiers déjà reçus.";
+"transfer.stay" = "Laisser Cairn ouvert";
+"transfer.quitCancel" = "Annuler les transferts et quitter";
+"guide.transfers" = "Transferts";
+"guide.transferControls" = "Ouvrez Activité dans la barre d’outils. Suspendez ou annulez le transfert en cours, ou changez l’ordre des éléments en attente. Suspendre la file laisse le transfert en cours se terminer. Les éléments en attente que vous suspendez laissent passer les suivants.";
+"guide.transferChecks" = "Dans le menu des options, activez la vérification SHA-256 des nouvelles copies locales, y compris sur les partages montés. Cairn contrôle le contenu des fichiers avant de publier la copie à destination. Les déplacements et les transferts rclone sont exclus.";
+"guide.transferHistory" = "Un échec n’interrompt pas la file. Corrigez le problème puis cliquez sur Réessayer pour relancer cet élément. Vérifiez d’abord si un dossier distant a été partiellement copié. Cairn conserve les 200 derniers résultats et chemins sur ce Mac. Effacez-les dans le menu des options.";
+"transfer.skipped" = "Certains éléments ont pu être ignorés car ils existent déjà. Vérifiez les deux emplacements avant de réessayer.";

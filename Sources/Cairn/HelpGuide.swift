@@ -5,10 +5,10 @@ struct HelpGuide: View {
     @State private var page: Page = .browse
 
     private enum Page: Hashable {
-        case browse, tabs, search, sync, connect, git
+        case browse, tabs, search, transfers, sync, connect, git
         case file, navigation, operations
 
-        static let topics: [Page] = [.browse,.tabs,.search,.sync,.connect,.git]
+        static let topics: [Page] = [.browse,.tabs,.search,.transfers,.sync,.connect,.git]
         static let reference: [Page] = [.file,.navigation,.operations]
 
         var label: (title:String, icon:String) {
@@ -16,6 +16,7 @@ struct HelpGuide: View {
             case .browse: (tr("guide.browse"),"folder")
             case .tabs: (tr("guide.tabs"),"rectangle.on.rectangle")
             case .search: (tr("guide.search"),"magnifyingglass")
+            case .transfers: (tr("guide.transfers"),"arrow.up.arrow.down")
             case .sync: (tr("guide.sync"),"arrow.triangle.2.circlepath")
             case .connect: (tr("guide.connect"),"network")
             case .git: (tr("guide.git"),"terminal")
@@ -89,6 +90,10 @@ struct HelpGuide: View {
             paragraph(tr("pane.filter"),tr("guide.filterText"))
             paragraph(tr("dialog.search"),tr("guide.searchText"))
             paragraph(tr("guide.contents"),tr("guide.contentsText"))
+        case .transfers:
+            paragraph(tr("toolbar.activity"),tr("guide.transferControls"))
+            paragraph(tr("transfer.verify"),tr("guide.transferChecks"))
+            paragraph(tr("transfer.history"),tr("guide.transferHistory"))
         case .sync:
             paragraph(tr("toolbar.compare"),tr("guide.syncText"))
             paragraph(tr("guide.direction"),tr("guide.directionText"))
@@ -129,6 +134,7 @@ struct HelpGuide: View {
         case .browse: return [parent,open,switchPane] + treeKeys
         case .tabs: return [newTab,closeTab,quick]
         case .search: return [search]
+        case .transfers: return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),("⌘I",tr("menu.inspector"))]
         case .sync: return [files,folders]
         case .connect: return [connect]
         case .git: return [git,("⌘↩",tr("git.commitButton")),integrated,terminal]

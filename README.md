@@ -17,7 +17,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
 - **Create, copy and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local files between panes and confirm before moving items to the Trash.
 - **Rename files in batches** with find and replace, optional prefixes, automatic numbering and a preview of the new names.
-- **Track transfers** in the inspector. Pause the queue between batches, stop after the current item or review the session log.
+- **[Manage transfers](#managing-transfers)** in Activity. Track bytes, speed and time remaining, pause or cancel individual items, reorder the queue and retry failures.
 - **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
@@ -102,6 +102,21 @@ Following works with local folders and mounted shares. It pauses on rclone locat
 
 While the terminal has focus, Tab completes commands and Control-P recalls shell history. Use ⌘C and ⌘V to copy and paste, and Control-C to interrupt a command. The toolbar’s Terminal icon still opens Terminal.app.
 
+## Managing transfers
+
+Click **Activity** in the toolbar or open **Inspector → Activity**. Each selected file or folder gets its own entry. Cairn runs one entry at a time in the background. You can continue browsing, hide the inspector or switch apps. The Dock icon shows the active transfer’s progress.
+
+- **Pause an active item** to hold it in place. Resume continues that operation. Cancel stops it at the next opportunity and lets the queue advance.
+- **Pause the queue** to finish the current item and wait before starting another. Use the arrows to reorder waiting items. Pause a waiting item to let others go ahead.
+- **Retry** starts a fresh attempt at the original paths. Existing destinations are refused. If an item fails, the rest of the queue continues. Check the destination before retrying a remote transfer because a server may retain a partially copied directory.
+- **History** saves the 200 most recent outcomes, dates, byte counts and paths on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Quitting with unfinished work prompts you to cancel it. A relaunch restores history only.
+
+Local copies, including those on mounted shares, and rclone downloads check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item without replacing existing files. Local moves use a same-volume rename. Use Copy for moves between volumes.
+
+Choose **… → Verify new local copies (SHA-256)** before queuing a copy to compare regular file contents, folder entries and symbolic link targets before publishing. Verification adds a read of both trees and excludes extended attributes, moves and rclone transfers. The option is off by default.
+
+Progress shows logical bytes for the active item. A rename or an APFS clone can finish immediately. Remote progress depends on the statistics rclone supplies. A long pause can cause a network timeout. For remote destinations Cairn checks for existing names and requests immutable transfers, but cannot roll back files already received by the server.
+
 ## Comparing and syncing folders
 
 Recursive comparison checks names, sizes and modification times with one-second precision. Files with matching metadata can still have different contents. To compare text, select one file in each pane and choose **Operations → Compare Files…**.
@@ -110,7 +125,7 @@ Cairn compares the contents of macOS packages, including apps, even though each 
 
 By default, sync adds only missing items. Check the direction before confirming. A missing folder is copied in full, including hidden files. Select each newer local file you want to use to replace an older version. Cairn keeps the older version in the destination folder under a hidden name beginning with `.cairn-backup-`. Check **Inspector → Log** for the path and show hidden files to find it.
 
-Sync never deletes items to mirror another folder. If a batch stops on an error, the log still lists backups for completed replacements. Stop takes effect between queued items and Pause between batches.
+Sync never deletes items to mirror another folder. If a batch stops on an error, the log still lists backups for completed replacements. New items use the transfer queue. Replacements run separately with their own backup checks.
 
 ## Connections
 
@@ -161,7 +176,8 @@ The optional unmount test creates a temporary 16 MB disk image, mounts it, unmou
 
 - `Storage.swift` handles paths, local files and system tools.
 - `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
-- `Browser.swift` manages panes, tabs and the transfer queue. `FolderTree.swift` manages the sidebar tree.
+- `Browser.swift` manages panes and tabs. `FolderTree.swift` manages the sidebar tree.
+- `TransferManager.swift` schedules transfers and saves history. `TransferEngine.swift` performs the work and `TransferInspector.swift` provides Activity and Dock progress.
 - `Terminal.swift` hosts SwiftTerm. `ShellIntegration.swift` connects the browser to the zsh line editor over a private Unix socket without editing user startup files.
 - `Sync.swift` implements search and synchronization.
 - `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift`, `Inspection.swift` and `HelpGuide.swift` define the interface.
@@ -170,7 +186,7 @@ The optional unmount test creates a temporary 16 MB disk image, mounts it, unmou
 
 ## Current limitations
 
-ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Transfer progress counts items, without live throughput or byte-level resume. Git uses the local system executable. Git previews show up to 2 MB of patch output. Repository changes and network actions run only when requested. Configure credentials for noninteractive use.
+ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Paused transfers resume within the current session. Retrying a failed or cancelled transfer starts from the beginning. Git uses the local system executable. Git previews show up to 2 MB of patch output. Repository changes and network actions run only when requested. Configure credentials for noninteractive use.
 
 Custom themes, iCloud sync for favorites, user scripts, app removal, customizable shortcuts, default file browser integration and automatic upload of remote edits made in external editors are not yet available.
 

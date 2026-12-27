@@ -4,6 +4,7 @@ import Quartz
 
 @main
 struct CairnApp: App {
+    @NSApplicationDelegateAdaptor(TransferAppDelegate.self) private var appDelegate
     @State private var app: Browser
 
     init() {
@@ -34,6 +35,8 @@ struct CairnApp: App {
             MainView().environment(app).environment(\.locale,Localization.shared.locale)
                 .frame(minWidth:860,minHeight:490)
                 .onAppear {
+                    appDelegate.manager = app.transfers
+                    app.transfers.dock = { TransferDock.display($0,paused:$1) }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps:true)
                     app.refresh()
@@ -318,7 +321,10 @@ struct MainView: View {
             Button { app.show(.search) } label: { Label(tr("toolbar.search"),systemImage:"magnifyingglass") }
                 .help(tr("help.search"))
             Button { app.inspectorPage = 1; app.inspector = true } label: {
-                if app.busy { ProgressView().controlSize(.small) } else { Label(tr("toolbar.activity"),systemImage:"list.bullet.rectangle") }
+                if app.transfers.isHeld || (app.transfers.running == nil && app.transfers.paused) {
+                    Image(systemName:"pause.circle")
+                } else if app.busy { ProgressView().controlSize(.small) }
+                else { Label(tr("toolbar.activity"),systemImage:"list.bullet.rectangle") }
             }.accessibilityLabel(tr("toolbar.activity")).help(tr("help.activity"))
             Button { app.inspector.toggle() } label: { Label(tr("menu.inspector"),systemImage:"sidebar.right") }
                 .help(app.inspector ? tr("help.hideInspector") : tr("help.showInspector"))
