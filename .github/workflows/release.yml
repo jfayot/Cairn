@@ -10,8 +10,8 @@ permissions:
 
 jobs:
   build:
-    if: github.event.before == '1898161edcf19cad5245795db53b59ae25178ade' && github.event.head_commit.message == 'Package Cairn v0.8.0 on macOS 26'
-    runs-on: macos-26
+    if: github.event.before == 'a4d77eef1b11645531c4a420c3e0fba510f01f96' && github.event.head_commit.message == 'Build the Cairn v0.8.0 Apple Silicon package on a macOS 15 Intel host'
+    runs-on: macos-15-intel
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       TAG: v0.8.0
@@ -30,7 +30,15 @@ jobs:
           ./swift-local test --no-parallel
 
       - name: Build, sign and verify app bundle
-        run: ./build.command
+        run: |
+          # Run tests natively, then target the same arm64 architecture as the regular release.
+          sed -i '' 's|^./swift-local build -c release |./swift-local build --arch arm64 -c release |' build.command
+          grep -q '^./swift-local build --arch arm64 ' build.command
+          ./build.command
+          git restore -- build.command
+          git diff --exit-code
+          test "$(lipo -archs dist/Cairn.app/Contents/MacOS/Cairn)" = arm64
+          codesign --verify --strict dist/Cairn.app
 
       - name: Zip
         run: |
@@ -38,6 +46,7 @@ jobs:
           (cd dist && zip -qry "../$asset" Cairn.app)
           zip -q "$asset" LICENSE
           unzip -tq "$asset"
+          shasum -a 256 "$asset"
           echo "ASSET=$asset" >> "$GITHUB_ENV"
 
       - name: Create GitHub release if still pending
