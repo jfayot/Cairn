@@ -37,9 +37,9 @@ import Testing
 
 // Use the actual macOS OpenSSH subsystem over its stdio interface. No login,
 // network service, developer credentials or rclone installation is needed.
-private func localSFTP(_ directory: URL) throws -> SFTPClient {
+private func localSFTP(_ directory: URL, interrupt: @escaping () throws -> Void = {}) throws -> SFTPClient {
     let transport = try SSHTransport(executable:"/usr/libexec/sftp-server",
-                                     arguments:["-d",directory.path],interrupt:{})
+                                     arguments:["-d",directory.path],interrupt:interrupt)
     return try SFTPClient(transport:transport)
 }
 
@@ -106,6 +106,54 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
             return client
         }
     }
+}
+
+@Test(arguments:[false,true]) func sftpRejectsChangedTreePermissions(directory: Bool) throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("file"), target = Place(s.b.path,on:"sftp://test").child("copy")
+    try s.write(file)
+    let changed = directory ? s.a : file
+    try fm.setAttributes([.posixPermissions:directory ? 0o755 : 0o644],ofItemAtPath:changed.path)
+    let control = TransferControl(preserveMode:true)
+    var changedMode = false
+    #expect(throws:Problem.self) {
+        try SFTPTransfer.run(Transfer(s.a,target),control) { _ in
+            try localSFTP(s.dir) {
+                if control.snapshot.bytes > 0 && !changedMode {
+                    try fm.setAttributes([.posixPermissions:directory ? 0o700 : 0o600],ofItemAtPath:changed.path)
+                    changedMode = true
+                }
+            }
+        }
+    }
+    #expect(changedMode)
+    #expect(try fm.contentsOfDirectory(atPath:s.b.path).isEmpty)
+}
+
+@Test(arguments:[false,true]) func sftpReadOnlyTreeLateCollision(upload: Bool) throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let nested = s.a.child("nested"), target = s.b.child("copy")
+    try Storage.mkdir(nested)
+    try s.write(nested.child("file"))
+    defer {
+        for folder in [s.a,nested] { try? fm.setAttributes([.posixPermissions:0o700],ofItemAtPath:folder.path) }
+    }
+    for folder in [nested,s.a] { try fm.setAttributes([.posixPermissions:0o555],ofItemAtPath:folder.path) }
+    let item = upload ? Transfer(s.a,Place(target.path,on:"sftp://test")) :
+                        Transfer(Place(s.a.path,on:"sftp://test"),target)
+    let control = TransferControl(preserveMode:true)
+    #expect(throws:Problem.self) {
+        try SFTPTransfer.run(item,control) { _ in
+            try localSFTP(s.dir) {
+                if control.snapshot.bytes > 0 && !fm.fileExists(atPath:target.path) {
+                    try s.write(target,"unrelated")
+                }
+            }
+        }
+    }
+    #expect(try String(contentsOf:target.url!,encoding:.utf8) == "unrelated")
+    #expect(try fm.contentsOfDirectory(atPath:s.b.path) == ["copy"])
+    #expect(try SFTPTransfer.attributes(nested,nil).permissions == "0555")
 }
 
 @Test func sftpInterruptedUploadDrainsWrites() throws {
@@ -247,6 +295,26 @@ private func interruptCopy(_ item: Transfer, directory: URL) throws -> SSHPartia
     #expect(point.streamed >= 262144)
     #expect(!fm.fileExists(atPath:item.destination.path))
     return try JSONDecoder().decode(SSHPartial.self,from:JSONEncoder().encode(point))
+}
+
+@Test(arguments:[false,true]) func sftpRejectedWriteKeepsOnlyNonemptyStages(resuming: Bool) throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("source"), target = Place(s.b.path,on:"sftp://test").child("copy")
+    try Data(repeating:32,count:900000).write(to:file.url!)
+    var item = Transfer(file,target)
+    if resuming { item.partial = try interruptCopy(item,directory:s.dir) }
+    let control = TransferControl(resumable:true)
+    #expect(throws:SFTPError.self) {
+        try SFTPTransfer.run(item,control) { _ in
+            try SFTPClient(transport:SSHTransport(executable:"/usr/libexec/sftp-server",
+                arguments:["-d",s.dir.path,"-P","write"],interrupt:{}))
+        }
+    }
+    #expect(control.partial?.id == item.partial?.id)
+    #expect(try fm.contentsOfDirectory(atPath:s.b.path) == (item.partial.map { [$0.stage.title] } ?? []))
+    item.partial = control.partial
+    try SFTPTransfer.run(item,TransferControl(resumable:true)) { _ in try localSFTP(s.dir) }
+    #expect(try Data(contentsOf:URL(fileURLWithPath:target.path)) == Data(contentsOf:file.url!))
 }
 
 @Test func resumeBothDirectionsAfterDisconnection() throws {

@@ -186,13 +186,24 @@ struct SSHPartial: Codable, Equatable, Sendable {
             else { throw invalid }
             control.retain(nil)
         } catch {
-            if owned && streamed > 0 {
-                control.retain(SSHPartial(id:id,source:source,destination:target,info:info,
-                                          streamed:streamed,digest:Data(hash.finalize())))
-            } else if owned {
+            guard owned else { throw error }
+            if streamed == 0 {
                 if let output { try? output.discard(stage.path,directory:false) }
                 else { _ = unlink(stage.path) }
+                throw error
             }
+            // Pipelined writes enter the digest before the server replies. If
+            // no reply confirmed any data, keep only a nonempty regular stage.
+            if acknowledged == 0, let output {
+                guard output.live, let actual = try? output.stat(stage.path), actual.regular,
+                      let length = actual.size, length <= streamed else { throw error }
+                if length == 0 {
+                    try? output.discard(stage.path,directory:false)
+                    throw error
+                }
+            }
+            control.retain(SSHPartial(id:id,source:source,destination:target,info:info,
+                                      streamed:streamed,digest:Data(hash.finalize())))
             throw error
         }
     }

@@ -104,6 +104,21 @@ enum SFTPTransfer {
         }
 
         var created = [(String,Bool)]()
+        var restricted = [Place]()
+        func restoreDirectoryAccess() {
+            // Permissions were applied children first. Reopen parents first so
+            // cleanup can reach every staged child, even after a late collision.
+            for folder in restricted.reversed() {
+                if let output {
+                    guard output.live else { break }
+                    guard let current = try? output.stat(folder.path), current.directory else { continue }
+                    try? output.changePermissions(0o700,at:folder,expected:current)
+                } else {
+                    _ = fchmodat(AT_FDCWD,folder.path,0o700,AT_SYMLINK_NOFOLLOW)
+                }
+            }
+        }
+
         func populate(_ root: Place) throws {
             for node in plan {
                 try control.checkpoint()
@@ -171,8 +186,12 @@ enum SFTPTransfer {
                 // Apply restrictive directory permissions after filling their children.
                 for node in plan.reversed() {
                     try control.checkpoint()
-                    guard let mode = node.info.mode else { continue }
+                    // A chmod need not change the source's size or modification time.
+                    guard let mode = node.info.mode, try attributes(node.source,input).mode == mode else {
+                        throw Problem(tr("error.changed",["name":node.source.title]))
+                    }
                     let dest = node.relative.isEmpty ? root : root.child(node.relative)
+                    if node.info.directory && mode & 0o700 != 0o700 { restricted.append(dest) }
                     try setPermissions(mode,at:dest,client:output)
                 }
             }
@@ -181,7 +200,7 @@ enum SFTPTransfer {
         if let to = target.url {
             let capacity = try? to.deletingLastPathComponent().resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity
             try TransferEngine.checkSpace(total,available:capacity.map { Int64($0) })
-            try TransferEngine.stage(to,control) { try populate(Place($0.path)) }
+            try TransferEngine.stage(to,control,onFailure:restoreDirectoryAccess) { try populate(Place($0.path)) }
         } else if let output {
             let stage = target.parent.child(".cairn-transfer-" + UUID().uuidString)
             do {
@@ -191,8 +210,11 @@ enum SFTPTransfer {
             } catch {
                 // Remove only entries successfully created by this attempt. A
                 // disconnected server may retain a hidden staging path.
+                restoreDirectoryAccess()
                 for (path,directory) in created.reversed() {
-                    do { try output.discard(path,directory:directory) } catch { break }
+                    do { try output.discard(path,directory:directory) }
+                    catch SFTPError.status { continue }
+                    catch { break }
                 }
                 throw error
             }

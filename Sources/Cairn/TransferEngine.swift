@@ -211,7 +211,8 @@ enum TransferEngine {
         }
     }
 
-    static func stage(_ to: URL, _ control: TransferControl, copy: (URL) throws -> Void) throws {
+    static func stage(_ to: URL, _ control: TransferControl, onFailure: () -> Void = {},
+                      copy: (URL) throws -> Void) throws {
         let parent = to.deletingLastPathComponent()
         // Publish only a complete, verified payload. Never remove a user destination,
         // even if another program creates it while the transfer is running.
@@ -219,9 +220,14 @@ enum TransferEngine {
         try fm.createDirectory(at:stage,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:stage) }
         let payload = stage.appendingPathComponent("payload")
-        try copy(payload)
-        try control.checkpoint()
-        try publish(payload,to)
+        do {
+            try copy(payload)
+            try control.checkpoint()
+            try publish(payload,to)
+        } catch {
+            onFailure()
+            throw error
+        }
     }
 
     static func checkSpace(_ bytes: Int64, available: Int64?) throws {
