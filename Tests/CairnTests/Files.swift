@@ -154,7 +154,7 @@ struct Sandbox {
     #expect(Sync.updatePair(change,direction:1) == nil)
     let pair = try #require(Sync.updatePair(change,direction:2))
     let copy = try Sync.update(pair.0,pair.1)
-    #expect(try String(contentsOf:copy,encoding:.utf8) == "old")
+    #expect(try String(contentsOf:copy.file,encoding:.utf8) == "old")
     #expect(try String(contentsOf:b.url!,encoding:.utf8) == "new")
     #expect(throws:Problem.self) { try Sync.update(pair.0,pair.1) }
 }
@@ -252,7 +252,7 @@ struct Sandbox {
     try Data("changed".utf8).write(to:s.b.child("second").url!)
     var paths = [String]()
     do {
-        try await Sync.applyUpdates(updates) { paths.append($0) }
+        try await Sync.applyUpdates(updates) { paths.append($0.route) }
         Issue.record("The second destination changed after comparison.")
     } catch is Problem {}
     let backup = try #require(try Storage.list(s.b,hidden:true).first { $0.name.hasPrefix(".cairn-backup-") })

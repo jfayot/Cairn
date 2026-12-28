@@ -92,6 +92,8 @@ struct HelpGuide: View {
             paragraph(tr("guide.contents"),tr("guide.contentsText"))
         case .transfers:
             paragraph(tr("toolbar.activity"),tr("guide.transferControls"))
+            paragraph(tr("guide.conflicts"),tr("guide.conflictText"))
+            paragraph(tr("guide.undo"),tr("guide.undoText"))
             paragraph(tr("transfer.verify"),tr("guide.transferChecks"))
             paragraph(tr("transfer.history"),tr("guide.transferHistory"))
         case .sync:
@@ -138,7 +140,7 @@ struct HelpGuide: View {
         case .browse: return [parent,open,switchPane] + treeKeys
         case .tabs: return [newTab,closeTab,quick]
         case .search: return [search]
-        case .transfers: return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),("⌘I",tr("menu.inspector"))]
+        case .transfers: return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),("⌘Z",tr("guide.undo")),("⌘I",tr("menu.inspector"))]
         case .sync: return [files,folders]
         case .connect: return [connect]
         case .git: return [git,("⌘↩",tr("git.commitButton")),integrated,terminal]
@@ -150,7 +152,7 @@ struct HelpGuide: View {
         case .operations:
             return [("⇧⌘C",tr("menu.copyToOther")),("⇧⌘M",tr("menu.moveToOther")),git,files,folders,
                     ("⌥⌘C",tr("menu.copyFiles")),("⌥⌘V",tr("menu.pasteFiles")),("⇧⌘R",tr("menu.rename")),
-                    ("⇧⌘D",tr("menu.duplicate")),("⌘⌫",tr("menu.trash"))]
+                    ("⇧⌘D",tr("menu.duplicate")),("⌘⌫",tr("menu.trash")),("⌘Z",tr("guide.undo"))]
         }
     }
 

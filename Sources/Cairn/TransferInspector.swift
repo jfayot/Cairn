@@ -6,6 +6,8 @@ struct TransferInspector: View {
     @State private var failuresOnly = false
     @State private var clearing = false
     @State private var discarding: SSHPartial?
+    @State private var restoring: LocalBackup?
+    @State private var forgetting: LocalBackup?
 
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
@@ -54,6 +56,15 @@ struct TransferInspector: View {
         Divider()
         ScrollView {
             LazyVStack(alignment:.leading,spacing:10) {
+                if !manager.backups.isEmpty, !failuresOnly {
+                    DisclosureGroup(tr("guide.backups") + " (\(manager.backups.count))") {
+                        ForEach(manager.backups) { backup in
+                            backupRow(backup)
+                            Divider()
+                        }
+                    }
+                    Divider()
+                }
                 if !failuresOnly {
                     ForEach(manager.pending) { item in
                         waiting(item)
@@ -79,6 +90,18 @@ struct TransferInspector: View {
                 }
             }.padding(.horizontal,12).padding(.bottom,10)
         }.frame(maxHeight:.infinity)
+        .confirmationDialog(tr("backup.confirm"),isPresented:Binding(
+            get:{ restoring != nil },set:{ if !$0 { restoring = nil } }
+        ),titleVisibility:.visible,presenting:restoring) { backup in
+            Button(tr("backup.restore")) { app.restore(backup) }.disabled(app.busy)
+            Button(tr("action.cancel"),role:.cancel) {}
+        } message: { backup in Text(backup.original.path + "\n\n" + tr("backup.detail")) }
+        .confirmationDialog(tr("backup.forgetPrompt"),isPresented:Binding(
+            get:{ forgetting != nil },set:{ if !$0 { forgetting = nil } }
+        ),titleVisibility:.visible,presenting:forgetting) { backup in
+            Button(tr("backup.remove"),role:.destructive) { manager.forget(backup) }
+            Button(tr("action.cancel"),role:.cancel) {}
+        } message: { backup in Text(backup.file.path) }
         .confirmationDialog(tr("transfer.confirmClear"),isPresented:$clearing,titleVisibility:.visible) {
             Button(tr("transfer.clear"),role:.destructive) { manager.clearHistory(); failuresOnly = false }
         } message: { Text(tr("resume.clearNote")) }
@@ -91,6 +114,24 @@ struct TransferInspector: View {
             }
             Button(tr("action.cancel"),role:.cancel) {}
         } message: { partial in Text(partial.stage.id) }
+    }
+
+    private func backupRow(_ backup: LocalBackup) -> some View {
+        VStack(alignment:.leading,spacing:4) {
+            Text(backup.original.lastPathComponent).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+            Text(backup.original.deletingLastPathComponent().path).lineLimit(1).truncationMode(.middle)
+                .foregroundStyle(.secondary).help(backup.original.path)
+            Text(backup.date,format:.dateTime.year().month().day().hour().minute().second())
+                .foregroundStyle(.secondary)
+            HStack {
+                Button(tr("backup.restore")) { restoring = backup }.buttonStyle(.link).disabled(app.busy)
+                Spacer()
+                icon("magnifyingglass",tr("backup.reveal")) {
+                    NSWorkspace.shared.activateFileViewerSelecting([backup.file])
+                }
+                icon("xmark.circle",tr("backup.forget")) { forgetting = backup }
+            }
+        }.font(.caption).help(backup.file.path)
     }
 
     private func icon(_ symbol: String,_ title: String, action: @escaping () -> Void) -> some View {
@@ -191,9 +232,11 @@ struct TransferInspector: View {
                     Label(tr("transfer.failed"),systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
                 case .cancelled:
                     Label(tr("transfer.cancelled"),systemImage:"xmark.circle").foregroundStyle(.secondary)
+                case .skipped:
+                    Label(tr("conflict.skipped"),systemImage:"forward.end").foregroundStyle(.secondary)
                 }
                 Spacer()
-                if entry.outcome != .completed {
+                if entry.outcome == .failed || entry.outcome == .cancelled {
                     Button(entry.item.partial == nil ? tr("transfer.retry") : tr("transfer.resume")) {
                         app.retry(entry.item)
                     }.buttonStyle(.link)
@@ -261,18 +304,27 @@ struct TransferInspector: View {
 }
 
 @MainActor final class TransferAppDelegate: NSObject, NSApplicationDelegate {
-    weak var manager: TransferManager?
+    weak var browser: Browser?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let manager, manager.hasWork else { return .terminateNow }
+        guard let browser else { return .terminateNow }
         let alert = NSAlert()
+        switch browser.quitState {
+        case .ready: return .terminateNow
+        case .editing,.busy:
+            alert.messageText = browser.quitState == .editing ? tr("quit.draft") : tr("quit.busy")
+            alert.addButton(withTitle:tr("transfer.stay"))
+            alert.runModal()
+            return .terminateCancel
+        case .transfers: break
+        }
         alert.messageText = tr("transfer.quit")
         alert.informativeText = tr("transfer.quitDetail")
         alert.addButton(withTitle:tr("transfer.stay"))
         alert.addButton(withTitle:tr("transfer.quitCancel"))
         guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         DispatchQueue.main.async {
-            manager.stopAll { sender.reply(toApplicationShouldTerminate:true) }
+            browser.transfers.stopAll { sender.reply(toApplicationShouldTerminate:browser.quitState == .ready) }
         }
         return .terminateLater
     }

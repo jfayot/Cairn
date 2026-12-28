@@ -320,6 +320,9 @@ enum Dialog: String, Identifiable {
     var dialog: Dialog?
     var input = ""
     var editing: Entry?
+    var unsavedDraft = false
+    @ObservationIgnored weak var undoManager: UndoManager?
+    @ObservationIgnored var undoTask: Task<Void,Never>?
     var trash = [Place]()
     var history = [String]()
     let transfers: TransferManager
@@ -343,6 +346,12 @@ enum Dialog: String, Identifiable {
         Set((left.tabs + right.tabs).compactMap(\.place.remote) + sshTerminals.keys.compactMap(\.remote)).sorted()
     }
     var busy: Bool { transfers.hasWork || tasks > 0 || unmounting != nil }
+    enum QuitState { case busy, editing, transfers, ready }
+    var quitState: QuitState {
+        if tasks > 0 || unmounting != nil { return .busy }
+        if unsavedDraft { return .editing }
+        return transfers.hasWork ? .transfers : .ready
+    }
     init(manager: TransferManager? = nil) {
         transfers = manager ?? TransferManager()
         // Layout is remembered automatically; observers do not fire during init, so restore the values directly.
@@ -366,6 +375,11 @@ enum Dialog: String, Identifiable {
             right.tabs = [Tab(place: startup("startupRight",fallback:home.appendingPathComponent("Downloads").path))]
         }
         transfers.finished = { [weak self] entry in self?.report(entry) }
+        transfers.moved = { [weak self] steps in
+            let rename = steps.allSatisfy { $0.original.deletingLastPathComponent() == $0.current.deletingLastPathComponent() }
+            self?.registerUndo(steps,name:rename ? tr("dialog.rename") : tr("undo.move"))
+        }
+        transfers.backedUp = { [weak self] backup in self?.log(tr("log.backup",["path":backup.route])) }
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,object:nil,queue:.main) { [weak self] _ in
             MainActor.assumeIsolated { self?.saveSession(); self?.stopTerminals(); self?.transfers.saveHistory(); SSHConnections.shared.closeAll() }
         }
@@ -484,13 +498,13 @@ enum Dialog: String, Identifiable {
             if refreshAfter { refresh() }
         }
     }
-    func enqueue(_ items: [(Place,Place)], move: Bool = false, verify: Bool? = nil) {
+    func enqueue(_ items: [(Place,Place)], move: Bool = false, verify: Bool? = nil, resolveCopies: Bool = false) {
         let jobs = items.map { Transfer($0.0,$0.1,moving:move,verify:verify ?? transfers.verifyCopies) }
         if let unmounting, jobs.contains(where:{ $0.involves(unmounting.contains) }) {
             fail(tr("error.unmounting",["name":unmounting.name]))
             return
         }
-        transfers.enqueue(jobs)
+        transfers.enqueue(jobs,resolveCopies:resolveCopies)
     }
 
     func retry(_ item: Transfer) {
@@ -508,6 +522,7 @@ enum Dialog: String, Identifiable {
         let route = entry.item.source.id + " → " + entry.item.destination.id
         switch entry.outcome {
         case .completed: log("✓ " + route)
+        case .skipped: log(tr("conflict.skipped") + " · " + route)
         case .cancelled: log(tr("transfer.cancelled") + " · " + route)
         case .failed:
             log(route + " — " + (entry.diagnostic ?? tr("transfer.failed")))
@@ -572,13 +587,13 @@ enum Dialog: String, Identifiable {
         let items = dragSources(urls).map { ($0, root.child($0.title)) }
             .filter { $0.0 != $0.1 }
         guard !items.isEmpty else { return false }
-        enqueue(items)
+        enqueue(items,resolveCopies:true)
         return true
     }
 
     func send(_ move: Bool) {
         let target = other.current
-        enqueue(selected.map { ($0.place,target.child($0.name)) }, move: move)
+        enqueue(selected.map { ($0.place,target.child($0.name)) },move:move,resolveCopies:!move)
     }
     func openItem(_ e: Entry, in pane: Pane) {
         isLeft = pane === left
@@ -625,7 +640,7 @@ enum Dialog: String, Identifiable {
     func paste() {
         let target = active.current
         let files = NSPasteboard.general.readObjects(forClasses:[NSURL.self], options:[.urlReadingFileURLsOnly:true]) as? [URL] ?? []
-        enqueue(files.map { (Place($0.path),target.child($0.lastPathComponent)) })
+        enqueue(files.map { (Place($0.path),target.child($0.lastPathComponent)) },resolveCopies:true)
     }
     func duplicate() {
         let entries = selected
@@ -664,10 +679,10 @@ enum Dialog: String, Identifiable {
     func remove() {
         let files = trash
         trash = []
-        work(tr("log.trash")) {
+        moveBatch(tr("log.trash")) { steps in
             for file in files {
                 guard let url = file.url, file.path != "/", file.path != home.path else { throw Problem(tr("error.trash")) }
-                try fm.trashItem(at: url, resultingItemURL:nil)
+                steps.append(try UndoMove.trash(url))
             }
         }
     }

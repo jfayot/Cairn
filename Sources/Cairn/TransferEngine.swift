@@ -5,7 +5,7 @@ import Darwin
 struct Transfer: Identifiable, Codable, Equatable, Sendable {
     let id: UUID
     let source: Place
-    let destination: Place
+    var destination: Place
     let moving: Bool
     let verify: Bool
     var partial: SSHPartial? = nil
@@ -46,12 +46,41 @@ final class TransferControl: @unchecked Sendable {
     private var rateLimit: Int = 0
     private var deadline: TimeInterval = 0
     private var retained: SSHPartial?
+    private var response: (choice:CopyConflict.Choice,all:Bool)?
+    let batch: CopyConflict.Batch?
+    var present: (@Sendable (CopyConflict) -> Void)?
+    private var target: Place?
+    var redirected: Place? {
+        get { condition.withLock { target } }
+        set { condition.withLock { target = newValue } }
+    }
+    // Written by the serial worker and read only after it returns.
+    var backup: LocalBackup?
+    var undo: UndoMove?
     let canResume: Bool
     let preserveMode: Bool
 
-    init(resumable: Bool = false, preserveMode: Bool = false) {
+    init(resumable: Bool = false, preserveMode: Bool = false, batch: CopyConflict.Batch? = nil) {
         canResume = resumable
         self.preserveMode = preserveMode
+        self.batch = batch
+    }
+
+    func ask(_ conflict: CopyConflict) throws -> (choice:CopyConflict.Choice,all:Bool) {
+        guard let present else { throw Problem(tr("error.exists",["name":conflict.item.destination.title])) }
+        present(conflict)
+        condition.lock()
+        defer { condition.unlock() }
+        while !cancelled && response == nil { condition.wait() }
+        guard !cancelled, let response else { throw CancellationError() }
+        return response
+    }
+
+    func answer(_ choice: CopyConflict.Choice, all: Bool) {
+        condition.withLock {
+            response = (choice,all)
+            condition.broadcast()
+        }
     }
 
     var partial: SSHPartial? { condition.withLock { retained } }
@@ -140,29 +169,39 @@ enum TransferEngine {
 
     static func run(_ item: Transfer, _ control: TransferControl) throws {
         try control.checkpoint()
-        let source = item.source, destination = item.destination
-        guard !source.contains(destination) else { throw Problem(tr("error.destination")) }
-        guard !item.moving || source.remote == destination.remote else { throw Problem(tr("error.crossMove")) }
-        if source.isSSH || destination.isSSH {
+        var item = item
+        let source = item.source
+        let samePathCopy = control.batch != nil && !item.moving && source == item.destination && source.path != "/"
+        guard samePathCopy || !source.contains(item.destination) else { throw Problem(tr("error.destination")) }
+        guard !item.moving || source.remote == item.destination.remote else { throw Problem(tr("error.crossMove")) }
+        if source.isSSH || item.destination.isSSH {
             try SFTPTransfer.run(item,control)
             return
         }
-        guard try !Storage.exists(destination, control:control) else {
-            throw Problem(tr("error.exists",["name":destination.title]))
-        }
-        try control.checkpoint()
-        if item.moving {
-            control.update(.init(phase:.moving))
-            if let from = source.url, let to = destination.url { try publish(from,to) }
-            else { try remote(source,destination,operation:.move,control:control) }
-            return
-        }
-
         let remoteInfo: Storage.RemoteRow?
-        if source.remote != nil {
+        if source.remote != nil && !item.moving {
             let data = try Tool.cloud("lsjson",[source.id],flags:["--stat"],control:control)
             remoteInfo = try JSONDecoder().decode(Storage.RemoteRow.self,from:data)
         } else { remoteInfo = nil }
+
+        var replacement: CopyConflict.Replacement?
+        if try Storage.exists(item.destination,control:control) {
+            func directory() throws -> Bool {
+                if let remoteInfo { return remoteInfo.IsDir }
+                return try LocalVersion(URL(fileURLWithPath:source.path)).directory
+            }
+            replacement = try control.resolve(&item,directory:directory()) { try Storage.exists($0,control:control) }
+        }
+        let destination = item.destination
+        guard source != destination else { throw Problem(tr("error.destination")) }
+        if let replacement { try replacement.source.check(replacement.from) }
+        try control.checkpoint()
+        if item.moving {
+            control.update(.init(phase:.moving))
+            if let from = source.url, let to = destination.url { control.undo = try UndoMove.move(from,to:to) }
+            else { try remote(source,destination,operation:.move,control:control) }
+            return
+        }
 
         guard let to = destination.url else {
             let directory: Bool
@@ -190,7 +229,7 @@ enum TransferEngine {
         try checkSpace(total,available:capacity.map { Int64($0) })
         try control.checkpoint()
 
-        try stage(to,control) { payload in
+        try stage(to,control,replacement:replacement) { payload in
             control.update(.init(phase:.copying,total:total))
             if let from = source.url {
                 try LocalCopy(control:control,total:total).copy(from,payload)
@@ -211,11 +250,11 @@ enum TransferEngine {
         }
     }
 
-    static func stage(_ to: URL, _ control: TransferControl, onFailure: () -> Void = {},
+    static func stage(_ to: URL, _ control: TransferControl, replacement: CopyConflict.Replacement? = nil,
+                      onFailure: () -> Void = {},
                       copy: (URL) throws -> Void) throws {
         let parent = to.deletingLastPathComponent()
-        // Publish only a complete, verified payload. Never remove a user destination,
-        // even if another program creates it while the transfer is running.
+        // Only a user-approved replacement can publish over a pre-existing file.
         let stage = parent.appendingPathComponent(".cairn-transfer-" + UUID().uuidString)
         try fm.createDirectory(at:stage,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:stage) }
@@ -223,7 +262,10 @@ enum TransferEngine {
         do {
             try copy(payload)
             try control.checkpoint()
-            try publish(payload,to)
+            if let replacement {
+                try replacement.source.check(replacement.from)
+                control.backup = try LocalBackup.replace(to,expected:replacement.destination,with:payload)
+            } else { try publish(payload,to) }
         } catch {
             onFailure()
             throw error

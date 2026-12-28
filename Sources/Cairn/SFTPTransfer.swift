@@ -38,11 +38,14 @@ enum SFTPTransfer {
             if let connect { return try connect(authority) }
             return try SFTPClient(authority,control:control) { try Task.checkCancellation() }
         }
-        let source = item.source, target = item.destination
+        var item = item
+        let source = item.source
+        var target = item.destination
         guard (source.remote == nil || source.isSSH), (target.remote == nil || target.isSSH) else {
             throw Problem(tr("ssh.mixed"))
         }
-        guard !source.contains(target), source.path != "/", target.path != "/" else {
+        let samePathCopy = control.batch != nil && !item.moving && source == target
+        guard samePathCopy || !source.contains(target), source.path != "/", target.path != "/" else {
             throw Problem(tr("error.destination"))
         }
         try control.checkpoint()
@@ -51,9 +54,15 @@ enum SFTPTransfer {
             if item.moving, authority == source.remote, let input { return input }
             return try openSession(authority)
         }
-        if let output {
-            guard try output.stat(target.path) == nil else { throw Problem(tr("error.exists",["name":target.title])) }
-        } else if try Storage.exists(target) { throw Problem(tr("error.exists",["name":target.title])) }
+        func exists(_ place: Place) throws -> Bool {
+            if let output { return try output.stat(place.path) != nil }
+            return try Storage.exists(place)
+        }
+        if try exists(target) {
+            _ = try control.resolve(&item,directory:attributes(source,input).directory,exists:exists)
+            target = item.destination
+        }
+        guard source != target else { throw Problem(tr("error.destination")) }
         try control.checkpoint()
         if item.moving {
             guard let output, source.remote == target.remote else { throw Problem(tr("error.crossMove")) }

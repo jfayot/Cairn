@@ -12,6 +12,7 @@ struct DialogView: View {
     @State private var snapshot: SSHDocument?
     @State private var text = ""
     @State private var saving = false
+    @State private var discardingDraft = false
     @FocusState private var focus: Bool
     var body: some View {
         if type == .help { HelpGuide() }
@@ -51,7 +52,10 @@ struct DialogView: View {
                             NSPasteboard.general.setString(text,forType:.string)
                         }
                     }
-                    Button(tr("action.cancel")) { app.dialog = nil }.keyboardShortcut(.cancelAction)
+                    Button(tr("action.cancel")) {
+                        if type == .edit, app.unsavedDraft { discardingDraft = true }
+                        else { app.dialog = nil }
+                    }.keyboardShortcut(.cancelAction)
                     Button(type == .edit ? tr("action.save") : tr("action.confirm")) {
                         do { try submit() } catch { warning = error.localizedDescription }
                     }.keyboardShortcut(.defaultAction)
@@ -60,7 +64,11 @@ struct DialogView: View {
             }
         }.padding(22).frame(width:[.compare,.edit,.archive,.diff].contains(type) ? 720 : 490)
             .onAppear { focus = true }
-            .interactiveDismissDisabled(saving)
+            .interactiveDismissDisabled(saving || app.unsavedDraft)
+            .confirmationDialog(tr("edit.discardPrompt"),isPresented:$discardingDraft,titleVisibility:.visible) {
+                Button(tr("edit.discard"),role:.destructive) { app.dialog = nil }
+                Button(tr("action.cancel"),role:.cancel) {}
+            }
     }
     var hint: String {
         switch type {
@@ -92,7 +100,10 @@ struct DialogView: View {
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             }
             TextEditor(text:$text).font(.body.monospaced()).frame(height:390).disabled(original == nil || saving)
-        }.task {
+        }.onChange(of:text) { _,value in
+            app.unsavedDraft = original.map { Data(value.utf8) != $0 } ?? false
+        }.onDisappear { app.unsavedDraft = false }
+        .task {
             guard let file = app.editing, !file.folder, file.size <= 4_194_304, !file.link else {
                 warning = tr("error.editSize"); return
             }
@@ -140,10 +151,7 @@ struct DialogView: View {
         case .workspace: app.saveSpace(value)
         case .multi:
             let pairs = try Storage.renamePlan(selected,find:find,replacement:replace,prefix:prefix)
-            app.work(tr("dialog.multi")) {
-                for (_,dest) in pairs where try Storage.exists(dest) { throw Problem(tr("error.nameTaken",["name":dest.title])) }
-                for (src,dest) in pairs { try Storage.transfer(src,to:dest,moving:true) }
-            }
+            app.renameBatch(pairs)
         case .search: pane.refresh(query:value,content:content)
         case .tag:
             let tags = value.split(separator:",").map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }
@@ -219,8 +227,8 @@ struct Comparison: View {
                     if updates.isEmpty { app.enqueue(pairs) }
                     else {
                         app.work(tr("log.sync"), { [app] in
-                            try await Sync.applyUpdates(updates) { path in
-                                app.log(tr("log.backup",["path":path]))
+                            try await Sync.applyUpdates(updates) { backup in
+                                app.transfers.remember(backup)
                             }
                         }) { app.enqueue(pairs) }
                     }
@@ -234,6 +242,54 @@ struct Comparison: View {
                 checked = Set(changes.filter(\.selectedByDefault).map(\.id))
             } catch { failure = error.localizedDescription }
             busy = false
+        }
+    }
+}
+
+struct ConflictDialog: View {
+    let conflict: CopyConflict
+    let manager: TransferManager
+    @State private var applyToAll = false
+
+    private func choose(_ choice: CopyConflict.Choice) {
+        manager.resolve(conflict.id,choice,all:applyToAll)
+    }
+
+    var body: some View {
+        VStack(alignment:.leading,spacing:16) {
+            Label(tr("conflict.title",["name":conflict.item.destination.title]),systemImage:"doc.on.doc")
+                .font(.headline).lineLimit(2).truncationMode(.middle)
+            VStack(alignment:.leading,spacing:10) {
+                path(conflict.item.source,title:tr("conflict.source"),version:conflict.replacement?.source)
+                path(conflict.item.destination,title:tr("conflict.destination"),version:conflict.replacement?.destination)
+            }
+            Text(conflict.replacement == nil ? tr("conflict.limited") : tr("conflict.backup"))
+                .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            if conflict.multiple {
+                Toggle(tr("conflict.all"),isOn:$applyToAll)
+            }
+            HStack {
+                Button(tr("conflict.skip")) { choose(.skip) }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if conflict.replacement != nil {
+                    Button(tr("conflict.replace"),role:.destructive) { choose(.replace) }
+                }
+                Button(tr("conflict.keep")) { choose(.keepBoth) }.keyboardShortcut(.defaultAction)
+            }
+        }.padding(24).frame(width:480).interactiveDismissDisabled()
+    }
+
+    private func path(_ place: Place, title: String, version: LocalVersion?) -> some View {
+        VStack(alignment:.leading,spacing:3) {
+            HStack {
+                Text(title).fontWeight(.medium)
+                Spacer()
+                if let version {
+                    Text(formatBytes(version.size))
+                    Text(Date(timeIntervalSince1970:TimeInterval(version.modified)),format:.dateTime.year().month().day().hour().minute().second())
+                }
+            }.font(.callout).foregroundStyle(.secondary)
+            Text(place.id).lineLimit(2).truncationMode(.middle).help(place.id).textSelection(.enabled)
         }
     }
 }
