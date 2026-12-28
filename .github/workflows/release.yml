@@ -1,49 +1,51 @@
-name: Release
+name: Package Cairn v0.8.0
 
 on:
   push:
-    tags: ['v*']
-    branches: [main]
-    paths: ['releases/v0.8.0.md']
+    branches: ['release/v0.8.0']
+    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: startsWith(github.ref, 'refs/tags/') || (github.event.before == 'cc5db0748938fd9ff26dce5c906c2e85924aee80' && github.event.head_commit.message == 'Release Cairn v0.8.0')
-    runs-on: macos-15
+    if: github.event.before == '1898161edcf19cad5245795db53b59ae25178ade' && github.event.head_commit.message == 'Package Cairn v0.8.0 on macOS 26'
+    runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      TAG: v0.8.0
+      SOURCE: '1898161edcf19cad5245795db53b59ae25178ade'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
 
-      - name: Check release version
+      - name: Verify the tested release commit and run the test suite
         run: |
-          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
-          tag="$GITHUB_REF_NAME"
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            tag=v0.8.0
-            test -s "releases/$tag.md"
-            ./swift-local test --no-parallel
-          fi
-          test "$tag" = "v$version"
-          echo "TAG=$tag" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)" = "$TAG"
+          test -s "releases/$TAG.md"
+          ./swift-local test --no-parallel
 
       - name: Build, sign and verify app bundle
         run: ./build.command
 
       - name: Zip
         run: |
-          version="${TAG#v}"
-          (cd dist && zip -qry "../Cairn-${version}.zip" Cairn.app)
-          zip -q "Cairn-${version}.zip" LICENSE
-          echo "ASSET=Cairn-${version}.zip" >> "$GITHUB_ENV"
+          asset="Cairn-${TAG#v}.zip"
+          (cd dist && zip -qry "../$asset" Cairn.app)
+          zip -q "$asset" LICENSE
+          unzip -tq "$asset"
+          echo "ASSET=$asset" >> "$GITHUB_ENV"
 
-      - name: Create GitHub release
+      - name: Create GitHub release if still pending
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=(--generate-notes)
-          if [[ -s "releases/$TAG.md" ]]; then notes=(--notes-file "releases/$TAG.md"); fi
-          gh release create "$TAG" "$ASSET" --target "$GITHUB_SHA" --title "Cairn $TAG" "${notes[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already published"
+            exit 0
+          fi
+          gh release create "$TAG" "$ASSET" --target "$SOURCE" --title "Cairn $TAG" --notes-file "releases/$TAG.md"
