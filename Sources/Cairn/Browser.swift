@@ -494,6 +494,13 @@ enum Dialog: String, Identifiable {
     }
 
     func retry(_ item: Transfer) {
+        if let saved = item.partial {
+            guard !transfers.involves({ $0 == item.destination }), unmounting == nil else { return }
+            var resumed = Transfer(item.source,item.destination)
+            resumed.partial = saved
+            transfers.enqueue([resumed])
+            return
+        }
         enqueue([(item.source,item.destination)],move:item.moving,verify:item.verify)
     }
 

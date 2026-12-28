@@ -231,3 +231,67 @@ private func localSFTP(_ directory: URL) throws -> SFTPClient {
         #expect(SSHPermissions.parse(invalid) == nil)
     }
 }
+
+private func interruptCopy(_ item: Transfer, directory: URL) throws -> SSHPartial {
+    let control = TransferControl(resumable:true)
+    do {
+        try SFTPTransfer.run(item,control) { _ in
+            try SFTPClient(transport:SSHTransport(executable:"/usr/libexec/sftp-server",
+                arguments:["-d",directory.path],control:control) {
+                if control.snapshot.bytes >= 262144 { throw Problem("Interrupted test channel") }
+            })
+        }
+        Issue.record("Transfer finished despite interruption")
+    } catch is Problem {}
+    let point = try #require(control.partial)
+    #expect(point.streamed >= 262144)
+    #expect(!fm.fileExists(atPath:item.destination.path))
+    return try JSONDecoder().decode(SSHPartial.self,from:JSONEncoder().encode(point))
+}
+
+@Test func resumeBothDirectionsAfterDisconnection() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let source = s.a.child("sample.bin")
+    let data = Data((0..<4096).map { UInt8(truncatingIfNeeded:$0) })
+    let payload = (0..<180).reduce(into:Data()) { result,_ in result.append(data) }
+    try payload.write(to:source.url!)
+    try fm.setAttributes([.posixPermissions:0o754],ofItemAtPath:source.path)
+    let remote = Place(s.b.path,on:"sftp://test").child("copy")
+    for route in [Transfer(source,remote),Transfer(remote,s.a.child("download"))] {
+        let saved = try interruptCopy(route,directory:s.dir)
+        var retry = Transfer(route.source,route.destination)
+        retry.partial = saved
+        let control = TransferControl(resumable:true,preserveMode:true)
+        try SFTPTransfer.run(retry,control) { _ in try localSFTP(s.dir) }
+        #expect(control.snapshot.bytes == Int64(payload.count))
+        #expect(control.partial == nil)
+        #expect(!fm.fileExists(atPath:saved.stage.path))
+        #expect(try Data(contentsOf:URL(fileURLWithPath:route.destination.path)) == payload)
+        #expect(try SFTPTransfer.attributes(Place(route.destination.path),nil).permissions == "0754")
+    }
+}
+
+@Test func resumeRejectsCorruptPartialOrCollision() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("source"), target = s.b.child("copy")
+    try Data(repeating:32,count:650000).write(to:file.url!)
+    var item = Transfer(Place(file.path,on:"sftp://test"),target)
+    let point = try interruptCopy(item,directory:s.dir)
+    item.partial = point
+    func retry() throws {
+        try SFTPTransfer.run(item,TransferControl(resumable:true)) { _ in try localSFTP(s.dir) }
+    }
+    try s.write(target,"unrelated")
+    #expect(throws:Problem.self) { try retry() }
+    #expect(try Data(contentsOf:target.url!) == Data("unrelated".utf8))
+    try fm.removeItem(at:target.url!)
+    let original = try Data(contentsOf:point.stage.url!)
+    try Data(repeating:90,count:original.count).write(to:point.stage.url!)
+    #expect(throws:Problem.self) { try retry() }
+    try original.write(to:point.stage.url!)
+    try Data("changed".utf8).write(to:file.url!)
+    #expect(throws:Problem.self) { try retry() }
+    #expect(try !Storage.exists(target))
+    try point.discard()
+    #expect(try !Storage.exists(point.stage))
+}

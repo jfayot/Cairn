@@ -4,7 +4,7 @@ import Observation
 struct TransferRecord: Identifiable, Codable {
     enum Outcome: String, Codable { case completed, failed, cancelled }
     var id: UUID { item.id }
-    let item: Transfer
+    var item: Transfer
     let outcome: Outcome
     let date: Date
     let bytes: Int64
@@ -42,6 +42,10 @@ struct TransferRate {
     private(set) var rate = TransferRate()
     private(set) var history: [TransferRecord]
     private(set) var earlierFailures = [TransferRecord]()
+    var sshLimit: Int {
+        didSet { defaults.set(sshLimit,forKey:"sshLimit"); control?.setLimit(sshLimit) }
+    }
+    var preserveMode: Bool { didSet { defaults.set(preserveMode,forKey:"sshPermissions") } }
     var verifyCopies: Bool { didSet { defaults.set(verifyCopies,forKey:"verifyTransfers") } }
 
     @ObservationIgnored var finished: ((TransferRecord) -> Void)?
@@ -60,6 +64,8 @@ struct TransferRate {
          worker: @escaping TransferEngine.Worker = { try TransferEngine.run($0,$1) }) {
         self.defaults = defaults
         self.worker = worker
+        sshLimit = defaults.integer(forKey:"sshLimit")
+        preserveMode = defaults.bool(forKey:"sshPermissions")
         verifyCopies = defaults.bool(forKey:"verifyTransfers")
         history = defaults.data(forKey:Self.key).flatMap {
             try? JSONDecoder().decode([TransferRecord].self,from:$0)
@@ -109,6 +115,7 @@ struct TransferRate {
         } else if let i = pending.firstIndex(where:{ $0.id == id }) {
             held.remove(id)
             let item = pending.remove(at:i)
+            if let point = item.partial { forget(point) }
             record(item,.cancelled,bytes:0)
         }
     }
@@ -119,9 +126,18 @@ struct TransferRate {
         pending.removeAll()
         for item in waiting {
             held.remove(item.id)
+            if let point = item.partial { forget(point) }
             record(item,.cancelled,bytes:0)
         }
         if let running { cancel(running.id) } else { stopped() }
+    }
+
+    func forget(_ partial: SSHPartial) {
+        for i in history.indices where history[i].item.partial?.id == partial.id { history[i].item.partial = nil }
+        for i in earlierFailures.indices where earlierFailures[i].item.partial?.id == partial.id {
+            earlierFailures[i].item.partial = nil
+        }
+        saveHistory()
     }
 
     func clearHistory() {
@@ -143,7 +159,9 @@ struct TransferRate {
         guard running == nil, !paused, whenStopped == nil,
               let index = pending.firstIndex(where:{ !held.contains($0.id) }) else { return }
         let item = pending.remove(at:index)
-        let token = TransferControl()
+        let token = TransferControl(resumable:true,preserveMode:preserveMode)
+        token.setLimit(sshLimit)
+        token.retain(item.partial)
         running = item
         control = token
         progress = TransferProgress()
@@ -175,6 +193,10 @@ struct TransferRate {
     }
 
     private func complete(_ item: Transfer, _ result: Result<Void,Error>, bytes: Int64) {
+        var item = item
+        let point = control?.partial
+        if let previous = item.partial { forget(previous) }
+        item.partial = point
         timer?.cancel()
         timer = nil
         control = nil
@@ -205,7 +227,7 @@ struct TransferRate {
         // Keep every failed item retryable for this session, even in a large selection.
         if history.count > 200 {
             let removed = history.removeLast()
-            if removed.outcome == .failed { earlierFailures.append(removed) }
+            if removed.outcome == .failed || removed.item.partial != nil { earlierFailures.append(removed) }
         }
         if saveTask == nil {
             saveTask = Task { [weak self] in

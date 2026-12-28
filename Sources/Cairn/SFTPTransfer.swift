@@ -10,7 +10,7 @@ enum SFTPTransfer {
         let info: SFTPAttributes
     }
 
-    private static func attributes(_ file: Place, _ client: SFTPClient?) throws -> SFTPAttributes {
+    static func attributes(_ file: Place, _ client: SFTPClient?) throws -> SFTPAttributes {
         if let client {
             guard let attrs = try client.stat(file.path) else { throw Problem(tr("error.changed",["name":file.title])) }
             return attrs
@@ -20,6 +20,17 @@ enum SFTPTransfer {
             throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno),userInfo:[NSFilePathErrorKey:file.path])
         }
         return SFTPAttributes(size:st.st_size,mode:UInt32(st.st_mode),modified:UInt32(clamping:st.st_mtimespec.tv_sec))
+    }
+
+    static func setPermissions(_ info: SFTPAttributes, at file: Place, client: SFTPClient?) throws {
+        guard let mode = info.mode else { return }
+        let bits = mode & 0o777
+        if let client {
+            let current = try attributes(file,client)
+            try client.changePermissions(bits,at:file,expected:current)
+        } else {
+            try fm.setAttributes([.posixPermissions:Int(bits)],ofItemAtPath:file.path)
+        }
     }
 
     static func run(_ item: Transfer, _ control: TransferControl,
@@ -52,6 +63,12 @@ enum SFTPTransfer {
             return
         }
 
+        let rootInfo = try attributes(source,input)
+        if item.partial != nil || (control.canResume && rootInfo.regular) {
+            try SSHPartial.copy(item,info:rootInfo,input:input,output:output,control:control)
+            return
+        }
+
         // Snapshot names before creating the stage. Never follow symbolic links
         // or copy devices into a local file, even inside a selected directory.
         var plan = [Node]()
@@ -79,7 +96,7 @@ enum SFTPTransfer {
                 }
             }
         }
-        try visit(source,relative:"")
+        try visit(source,relative:"",known:rootInfo)
         control.update(.init(phase:.copying,total:total))
         var bytes: Int64 = 0
         func progress(_ count: Int) {
@@ -120,7 +137,10 @@ enum SFTPTransfer {
                         guard fstat(fd,&st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size == size else {
                             throw Problem(tr("error.changed",["name":node.source.title]))
                         }
-                        while let block = try handle.read(upToCount:32768), !block.isEmpty { try consume(block) }
+                        while let block = try handle.read(upToCount:32768), !block.isEmpty {
+                            try control.pace(block.count)
+                            try consume(block)
+                        }
                     }
                 }
                 if let output {
@@ -146,6 +166,14 @@ enum SFTPTransfer {
                 let after = try attributes(node.source,input)
                 guard after.regular, after.size == size, after.modified == node.info.modified else {
                     throw Problem(tr("error.changed",["name":node.source.title]))
+                }
+            }
+            if control.preserveMode {
+                // Apply restrictive directory permissions after filling their children.
+                for node in plan.reversed() {
+                    try control.checkpoint()
+                    let dest = node.relative.isEmpty ? root : root.child(node.relative)
+                    try setPermissions(node.info,at:dest,client:output)
                 }
             }
         }
