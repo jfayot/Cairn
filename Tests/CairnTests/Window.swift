@@ -308,6 +308,77 @@ import SwiftUI
 }
 
 @Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func gridMenuClicks() throws {
+    let policy = NSApplication.shared.activationPolicy()
+    NSApp.setActivationPolicy(.accessory)
+    NSApp.finishLaunching()
+    defer { NSApp.setActivationPolicy(policy) }
+    let sandbox = try Sandbox()
+    defer { sandbox.clean() }
+    let first = sandbox.a.child("Alpha"), second = sandbox.a.child("Bravo")
+    try Storage.mkdir(first)
+    try Storage.mkdir(second)
+    let model = Browser()
+    let pane = model.active
+    defer { pane.stopLoading() }
+    pane.index = 0
+    pane.tabs = [Tab(place:sandbox.a)]
+    pane.mode = .grid
+    pane.sortOrder = [EntrySort(.name)]
+    pane.rows = try Storage.list(sandbox.a,hidden:false)
+    pane.selection = [first.id,second.id]
+    let view = NSHostingView(rootView:PaneView(pane:pane).environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:650,height:410),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps:true)
+    defer { window.orderOut(nil) }
+    waitForKeyWindow(window)
+    try #require(window.isKeyWindow)
+    view.layoutSubtreeIfNeeded()
+    let point = view.convert(NSPoint(x:165,y:100),to:nil)
+
+    func choose(_ title: String) throws {
+        // Dismiss the menu after AppKit enters its tracking loop, then invoke its real action.
+        @MainActor final class Capture { var menu: NSMenu? }
+        let captured = Capture()
+        let observer = NotificationCenter.default.addObserver(forName:NSMenu.didBeginTrackingNotification,object:nil,queue:.main) { note in
+            MainActor.assumeIsolated {
+                captured.menu = note.object as? NSMenu
+                let timer = Timer(timeInterval:0.1,repeats:false) { _ in
+                    MainActor.assumeIsolated { captured.menu?.cancelTracking() }
+                }
+                RunLoop.current.add(timer,forMode:.eventTracking)
+                RunLoop.current.add(timer,forMode:.common)
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+        let now = ProcessInfo.processInfo.systemUptime
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with:type,location:point,modifierFlags:[],timestamp:now,
+                windowNumber:window.windowNumber,context:nil,eventNumber:1,clickCount:1,
+                pressure:type == .rightMouseDown ? 1 : 0)
+        }
+        NSApp.postEvent(try #require(event(.rightMouseUp)),atStart:true)
+        NSApp.sendEvent(try #require(event(.rightMouseDown)))
+        let menu = try #require(captured.menu)
+        let index = menu.indexOfItem(withTitle:title)
+        try #require(index >= 0)
+        menu.performActionForItem(at:index)
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.1))
+    }
+
+    try choose(tr("menu.rename"))
+    #expect(model.dialog == .multi)
+    #expect(pane.selection == [first.id,second.id])
+    model.dialog = nil
+    try choose(tr("menu.openNewTab"))
+    #expect(pane.tabs.count == 2)
+    #expect(pane.current == second)
+}
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
 @MainActor func dragClicks() throws {
     let policy = NSApplication.shared.activationPolicy()
     NSApp.setActivationPolicy(.accessory)

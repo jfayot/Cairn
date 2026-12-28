@@ -200,12 +200,13 @@ The release workflow runs `./build.command` for tags beginning with `v`. The scr
 
 The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
 
-Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate test windows and use temporary folders to check selection, inline renaming, tree navigation and dragging between panes. The drag test uses local files and simulated SSH entries with the transfer queue paused.
+Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate test windows and use temporary folders to check selection, grid context menus, inline renaming, tree navigation and dragging between panes. The drag test uses local files and simulated SSH entries with the transfer queue paused.
 
 ```sh
 CAIRN_SNAPSHOT="$PWD/.build/window.png" ./swift-local test --filter windowSnapshot
 CAIRN_GIT_SNAPSHOT="$PWD/.build/git-sheet.png" ./swift-local test --filter gitSheetSnapshot
 CAIRN_CLICKS=1 ./swift-local test --filter selectionClicks
+CAIRN_CLICKS=1 ./swift-local test --filter gridMenuClicks
 CAIRN_CLICKS=1 ./swift-local test --filter dragClicks
 CAIRN_CLICKS=1 ./swift-local test --filter renameClicks
 CAIRN_CLICKS=1 ./swift-local test --filter folderDoubleClick

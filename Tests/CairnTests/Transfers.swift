@@ -260,6 +260,25 @@ import Testing
     #expect(manager.pending.first?.moving == false)
 }
 
+@Test @MainActor func paneDropResolvesVisibleSSHSelection() throws {
+    let app = Browser()
+    let root = Place("/remote",on:"sftp://example.test")
+    let entries = (0..<512).map { Entry(place:root.child("File \($0) & #.txt"),folder:false) }
+    let other = Entry(place:root.child("Other.txt"),folder:false)
+    app.left.rows = entries
+    app.right.rows = [entries[0],other]
+    let ordered = [other] + entries.reversed()
+    let urls = try ordered.map { try #require(app.dragURL($0)) }
+    let foreign = try #require(Browser().dragURL(other))
+    #expect(app.dragSources([foreign] + urls) == ordered.map(\.place))
+
+    // Revalidate at drop time, including entries still visible in the other pane.
+    app.left.filter = "no matches"
+    #expect(app.dragSources(urls) == [other.place,entries[0].place])
+    app.right.rows = []
+    #expect(app.dragSources(urls).isEmpty)
+}
+
 @Test @MainActor func paneDropRejectsUnsupportedPayloads() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let suite = UUID().uuidString
@@ -272,9 +291,8 @@ import Testing
     app.right.tabs = [Tab(place:s.b)]
     let forged = try #require(URL(string:"cairn-drag://forged?entry=/tmp/file"))
     let network = try #require(URL(string:"sftp://example.test/secret"))
-    #expect(app.dragSource(forged) == nil)
+    #expect(app.dragSources([forged,network]).isEmpty)
     #expect(!app.acceptDrop([forged], into:app.right))
-    #expect(app.dragSource(network) == nil)
     #expect(!app.acceptDrop([network], into:app.right))
     #expect(!app.acceptDrop([try #require(s.a.child("here.txt").url)], into:app.left))
     #expect(manager.pending.isEmpty && !manager.hasWork)

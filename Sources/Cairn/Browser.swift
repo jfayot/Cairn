@@ -543,18 +543,26 @@ enum Dialog: String, Identifiable {
         return provider
     }
 
-    func dragSource(_ url: URL) -> Place? {
-        if url.isFileURL { return Place(url.path) }
-        guard url.scheme == "cairn-drag", url.host == dragSession,
-              let id = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first?.value else { return nil }
-        return [left,right].lazy.compactMap { pane in
-            pane.visible.first { $0.place.isSSH && $0.id == id }?.place
-        }.first
+    func dragSources(_ urls: [URL]) -> [Place] {
+        // Index visible SSH entries once per drop. Both panes can show the same folder.
+        lazy var visibleSSH: [String:Place] = {
+            var places = [String:Place]()
+            for pane in [left,right] {
+                for entry in pane.visible where entry.place.isSSH { places[entry.id] = entry.place }
+            }
+            return places
+        }()
+        return urls.compactMap { url in
+            if url.isFileURL { return Place(url.path) }
+            guard url.scheme == "cairn-drag", url.host == dragSession,
+                  let id = URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{ $0.name == "entry" })?.value else { return nil }
+            return visibleSSH[id]
+        }
     }
 
     func acceptDrop(_ urls: [URL], into pane: Pane) -> Bool {
         let root = pane.current
-        let items = urls.compactMap { dragSource($0) }.map { ($0, root.child($0.title)) }
+        let items = dragSources(urls).map { ($0, root.child($0.title)) }
             .filter { $0.0 != $0.1 }
         guard !items.isEmpty else { return false }
         enqueue(items)
@@ -582,8 +590,8 @@ enum Dialog: String, Identifiable {
             }
         }
     }
-    func previewItem() {
-        guard let e = selected.first, !e.folder || e.place.remote == nil else { return }
+    func previewItem(_ item: Entry? = nil) {
+        guard let e = item ?? selected.first, !e.folder || e.place.remote == nil else { return }
         previewFile(e)
     }
 

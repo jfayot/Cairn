@@ -283,7 +283,7 @@ struct PaneView: View {
             }
         }.font(.system(size:density.listFont)).tableStyle(.inset(alternatesRowBackgrounds:true))
         .contextMenu(forSelectionType:String.self) { ids in
-            FileMenu(pane:pane,ids:ids)
+            FileMenu(pane:pane,ids:ids,item:items.first { ids.contains($0.id) })
         } primaryAction: { ids in
             // A second mouse-down cancels pending edits before AppKit's double action.
             guard rename.editingID == nil, !rename.isPending else { return }
@@ -332,7 +332,7 @@ struct PaneView: View {
                     .gesture(DragGesture(minimumDistance:4).onChanged { _ in
                         gridDrag.begin(e,in:pane,app:app)
                     })
-                    .contextMenu { FileMenu(pane:pane,ids:pane.actionIDs(for:e)) }
+                    .contextMenu { FileMenu(pane:pane,ids:pane.actionIDs(for:e),item:e) }
                     .help(e.id)
                 }
             }.padding(10)
@@ -563,9 +563,10 @@ struct FileMenu: View {
     @Environment(Browser.self) var app
     let pane: Pane
     let ids: Set<String>
+    let item: Entry?
     func select() { app.isLeft = pane === app.left; pane.selection = ids }
     var body: some View {
-        if let item = pane.visible.first(where:{ ids.contains($0.id) }) {
+        if let item {
             Button(tr("menu.open")) { select(); app.openItem(item,in:pane) }
             if let url = item.place.url, !item.folder {
                 Menu(tr("menu.openWith")) {
@@ -580,7 +581,7 @@ struct FileMenu: View {
                 Button(tr("menu.openNewTab")) { select(); pane.go(item.place,new:true) }
                 Button(tr("menu.toggleFavorite")) { app.bookmark(item.place) }
             } else {
-                Button(tr("menu.quickLook")) { select(); app.previewItem() }
+                Button(tr("menu.quickLook")) { select(); app.previewItem(item) }
                 Button(tr("menu.edit")) { select(); app.show(.edit) }
                     .disabled(ids.count != 1 || item.link || (item.place.isSSH && item.sshAttributes?.regular != true))
             }
@@ -606,7 +607,7 @@ struct FileMenu: View {
                 Button(tr("menu.finder")) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 Button(tr("menu.tags")) { select(); app.show(.tag,item.tags.joined(separator:", ")) }
                 Button(tr("menu.compress")) { select(); app.archive(extract:false) }
-                if item.ext == "zip" { Button(tr("menu.extract")) { select(); app.archive(extract:true) } }
+                if item.ext == "zip" { Button(tr("menu.extract")) { select(); app.archive(extract:true,item:item) } }
                 Divider()
                 Button(tr("menu.trash"),role:.destructive) { select(); app.trash = app.selected.map(\.place) }
             }
