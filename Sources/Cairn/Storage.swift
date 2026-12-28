@@ -419,25 +419,27 @@ enum Storage {
                               isTaken: (String) throws -> Bool) throws -> String {
         let ns = name as NSString
         let ext = folder ? "" : ns.pathExtension
-        var base = ext.isEmpty ? name : ns.deletingPathExtension
+        let stem = ext.isEmpty ? name : ns.deletingPathExtension
+        var base = stem
         let marker = " " + suffix
-        var number = 1
-        if let range = base.range(of:marker,options:.backwards), range.lowerBound > base.startIndex {
-            let rest = base[range.upperBound...]
+        var number = 0
+        if let range = stem.range(of:marker,options:.backwards), range.lowerBound > stem.startIndex {
+            let rest = stem[range.upperBound...]
             if rest.isEmpty {
-                base = String(base[..<range.lowerBound])
-                number = 2
+                number = 1
             } else if rest.hasPrefix(" "), let value = Int(rest.dropFirst()), value >= 2,
                       String(value) == String(rest.dropFirst()) {
-                base = String(base[..<range.lowerBound])
-                number = value + 1
+                number = value
             }
+            if number > 0 { base = String(stem[..<range.lowerBound]) }
         }
         while true {
+            // Treat an exhausted counter as part of the original filename.
+            if number == Int.max { base = stem; number = 0 }
+            number += 1
             let label = number == 1 ? suffix : "\(suffix) \(number)"
             let candidate = ext.isEmpty ? "\(base) \(label)" : "\(base) \(label).\(ext)"
             if try !isTaken(candidate) { return candidate }
-            number += 1
         }
     }
     static func renamePlan(_ entries: [Entry], find: String, replacement: String, prefix: String) throws -> [(Place,Place)] {

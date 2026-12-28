@@ -82,6 +82,10 @@ struct Sandbox {
     #expect(try name("report.pdf",taken:["report copy.pdf","report copy 2.pdf"]) == "report copy 3.pdf")
     #expect(try name("report copy.pdf") == "report copy 2.pdf")
     #expect(try name("report copy 2.pdf") == "report copy 3.pdf")
+    let last = "report copy \(Int.max).pdf", previous = "report copy \(Int.max - 1).pdf"
+    #expect(try name(last) == "report copy \(Int.max) copy.pdf")
+    #expect(try name(previous) == last)
+    #expect(try name(previous,taken:[last]) == "report copy \(Int.max - 1) copy.pdf")
     #expect(try name("Docs",folder:true) == "Docs copy")
     #expect(try name("Docs",folder:true,taken:["Docs copy","Docs copy 2"]) == "Docs copy 3")
     #expect(try name("Docs copy",folder:true) == "Docs copy 2")

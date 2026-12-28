@@ -313,11 +313,13 @@ import SwiftUI
     NSApp.setActivationPolicy(.accessory)
     NSApp.finishLaunching()
     defer { NSApp.setActivationPolicy(policy) }
-    try checkDrag(remote:false)
-    try checkDrag(remote:true)
+    for remote in [false,true] {
+        try checkDrag(remote:remote,mode:.list)
+        try checkDrag(remote:remote,mode:.grid)
+    }
 }
 
-@MainActor private func checkDrag(remote: Bool) throws {
+@MainActor private func checkDrag(remote: Bool, mode: Mode) throws {
     let sandbox = try Sandbox()
     defer { sandbox.clean() }
     let suite = UUID().uuidString
@@ -326,22 +328,25 @@ import SwiftUI
     let manager = TransferManager(defaults:defaults)
     manager.pauseQueue(true)
     let model = Browser(manager:manager)
-    model.sidebar = true
-    let source: Place
+    let layout = (model.sidebar,model.dual,model.stacked,model.isLeft)
+    defer { (model.sidebar,model.dual,model.stacked,model.isLeft) = layout }
+    model.sidebar = mode == .list
+    model.dual = true
+    model.stacked = false
+    let root = remote ? Place("/remote",on:"sftp://example.test") : sandbox.a
+    let names = mode == .grid ? ["Alpha.txt","Bravo.txt","Charlie.txt"] : ["Alpha.txt"]
+    let sources = names.map(root.child)
     if remote {
-        let entry = Entry(place:Place("/remote/Alpha.txt",on:"sftp://example.test"),folder:false)
-        model.left.rows = [entry]
-        source = entry.place
+        model.left.rows = sources.map { Entry(place:$0,folder:false) }
     } else {
-        let file = sandbox.a.child("Alpha.txt")
-        try sandbox.write(file,"dragged")
+        for file in sources { try sandbox.write(file,"dragged") }
         model.left.rows = try Storage.list(sandbox.a,hidden:false)
-        source = file
     }
     try sandbox.write(sandbox.b.child("Target.txt"),"existing")
-    model.left.tabs[0].place = sandbox.a
-    model.left.mode = .list
-    model.right.tabs[0].place = sandbox.b
+    model.left.tabs[model.left.index].place = sandbox.a
+    model.left.mode = mode
+    model.left.sortOrder = [EntrySort(.name)]
+    model.right.tabs[model.right.index].place = sandbox.b
     model.right.mode = .list
     model.right.rows = try Storage.list(sandbox.b,hidden:false)
     let view = NSHostingView(rootView:MainView().environment(model))
@@ -356,18 +361,28 @@ import SwiftUI
     try #require(window.isKeyWindow)
     view.layoutSubtreeIfNeeded()
     let lists = tables(in:view).filter { $0.numberOfColumns > 1 }.sorted { $0.convert(.zero,to:nil).x < $1.convert(.zero,to:nil).x }
-    try #require(lists.count == 2)
+    try #require(lists.count == (mode == .grid ? 1 : 2))
     func position(_ table: NSTableView, _ row: Int, _ offset: CGFloat) -> NSPoint {
         let cell = table.frameOfCell(atColumn:0,row:row)
         return table.convert(NSPoint(x:cell.minX + offset,y:cell.midY),to:nil)
     }
-    model.left.selection = [source.id]
+    let selected = sources.prefix(2)
+    model.left.selection = Set(selected.map(\.id))
     RunLoop.current.run(until:Date(timeIntervalSinceNow:0.2))
-    try drag(window,from:position(lists[0],0,45),to:position(lists[1],0,80))
-    #expect(manager.pending.count == 1)
-    #expect(manager.pending.first?.source == source)
-    #expect(manager.pending.first?.destination == sandbox.b.child("Alpha.txt"))
-    #expect(manager.pending.first?.moving == false)
+    let start = mode == .grid ? view.convert(NSPoint(x:55,y:110),to:nil) : position(lists[0],0,45)
+    let end = position(try #require(lists.last),0,80)
+    try drag(window,from:start,to:end)
+    #expect(manager.pending.count == selected.count)
+    #expect(Set(manager.pending.map(\.source)) == Set(selected))
+    if mode == .grid {
+        // A subsequent drag outside the selection should only copy the tile under the pointer.
+        model.left.selection = Set(sources.dropFirst().map(\.id))
+        RunLoop.current.run(until:Date(timeIntervalSinceNow:0.2))
+        try drag(window,from:start,to:end)
+        #expect(manager.pending.count == selected.count + 1)
+        #expect(manager.pending.last?.source == sources[0])
+    }
+    #expect(manager.pending.allSatisfy { !$0.moving && $0.destination == sandbox.b.child($0.source.title) })
 }
 
 @MainActor private func drag(_ window: NSWindow, from start: NSPoint, to end: NSPoint) throws {

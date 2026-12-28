@@ -158,6 +158,16 @@ import Testing
     #expect(manager.pending.first?.moving == true)
 }
 
+@Test @MainActor func gridActionSelection() {
+    let pane = Pane(home)
+    let entries = ["first","second","other"].map { Entry(place:pane.current.child($0),folder:false) }
+    pane.rows = entries
+    pane.selection = [entries[0].id,entries[1].id]
+    #expect(pane.actionIDs(for:entries[1]) == [entries[0].id,entries[1].id])
+    #expect(pane.actionIDs(for:entries[2]) == [entries[2].id])
+    #expect(pane.selection == [entries[0].id,entries[1].id])
+}
+
 @Test @MainActor func duplicateSelection() async throws {
     let s = try Sandbox(); defer { s.clean() }
     let suite = UUID().uuidString
@@ -165,28 +175,39 @@ import Testing
     defer { defaults.removePersistentDomain(forName:suite) }
     let manager = TransferManager(defaults:defaults)
     let app = Browser(manager:manager)
-    app.left.tabs = [Tab(place:s.a)]
-    app.right.tabs = [Tab(place:s.b)]
+    let pane = app.active
+    pane.index = 0
+    pane.tabs = [Tab(place:s.a)]
     let report = s.a.child("report.txt"), folder = s.a.child("Folder")
     try s.write(report,"report")
     try Storage.mkdir(folder)
     try s.write(folder.child("inside"),"inside")
-    app.left.rows = [Entry(place:report,folder:false),Entry(place:folder,folder:true)]
-    app.left.selection = [report.id,folder.id]
+    pane.rows = [Entry(place:report,folder:false),Entry(place:folder,folder:true)]
+    pane.selection = [report.id,folder.id]
     manager.pauseQueue(true)
+    // Issue all three commands before the first one can finish planning.
     app.duplicate()
-    try await waitForTransfer { manager.pending.count == 2 && app.tasks == 0 }
-    #expect(Set(manager.pending.map(\.destination)) == [s.a.child("report copy.txt"),s.a.child("Folder copy")])
+    pane.selection = [report.id]
     app.duplicate()
-    try await waitForTransfer { manager.pending.count == 4 && app.tasks == 0 }
-    #expect(Set(manager.pending.map(\.destination)).isSuperset(of:[s.a.child("report copy 2.txt"),s.a.child("Folder copy 2")]))
+    pane.selection = [folder.id]
+    app.duplicate()
+    pane.selection = []
+    try await waitForTransfer { app.tasks == 0 }
+    let suffix = tr("duplicate.copy")
+    let first = s.a.child("report \(suffix).txt"), second = s.a.child("report \(suffix) 2.txt")
+    let dirs = [s.a.child("Folder \(suffix)"),s.a.child("Folder \(suffix) 2")]
+    try #require(manager.pending.count == 4)
+    #expect(Set(manager.pending.prefix(2).map(\.destination)) == [first,dirs[0]])
+    #expect(manager.pending.suffix(2).map(\.destination) == [second,dirs[1]])
     manager.pauseQueue(false)
     try await waitForTransfer { manager.history.count == 4 && !manager.hasWork }
     #expect(manager.history.allSatisfy { $0.outcome == .completed })
-    #expect(try String(contentsOf:s.a.child("report copy.txt").url!,encoding:.utf8) == "report")
-    #expect(try String(contentsOf:s.a.child("report copy 2.txt").url!,encoding:.utf8) == "report")
-    #expect(try String(contentsOf:s.a.child("Folder copy/inside").url!,encoding:.utf8) == "inside")
-    #expect(try String(contentsOf:s.a.child("Folder copy 2/inside").url!,encoding:.utf8) == "inside")
+    for file in [first,second] {
+        #expect(try String(contentsOf:file.url!,encoding:.utf8) == "report")
+    }
+    for dir in dirs {
+        #expect(try String(contentsOf:dir.child("inside").url!,encoding:.utf8) == "inside")
+    }
     #expect(try String(contentsOf:report.url!,encoding:.utf8) == "report")
     #expect(app.error == nil)
 }

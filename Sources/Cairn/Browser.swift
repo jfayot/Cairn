@@ -134,6 +134,9 @@ enum PresetFavorites {
         visible = matched.sorted(using: sortOrder.first ?? EntrySort(.name))
     }
     var chosen: [Entry] { selection.isEmpty ? [] : visible.filter { selection.contains($0.id) } }
+    func actionIDs(for entry: Entry) -> Set<String> {
+        selection.contains(entry.id) ? selection : [entry.id]
+    }
     init(_ url: URL) {
         tabs = [Tab(place: Place(url.path))]
         // Startup defaults; the footer menus and saved workspaces override them per pane.
@@ -322,7 +325,7 @@ enum Dialog: String, Identifiable {
     let transfers: TransferManager
     @ObservationIgnored private var transferRefresh: Task<Void,Never>?
     var tasks = 0
-    @ObservationIgnored private var duplicatePending = false
+    @ObservationIgnored private var duplicateTask: Task<Void,Never>?
     var recentSSH: [String] = read("recentSSH") ?? [] {
         didSet { save(recentSSH,"recentSSH") }
     }
@@ -517,19 +520,18 @@ enum Dialog: String, Identifiable {
     // interpret an arbitrary dropped network URL as permission to connect.
     private let dragSession = UUID().uuidString.lowercased()
 
+    func dragURL(_ entry: Entry) -> URL? {
+        if let file = entry.place.url { return file }
+        guard entry.place.isSSH else { return nil }
+        var parts = URLComponents()
+        parts.scheme = "cairn-drag"
+        parts.host = dragSession
+        parts.queryItems = [URLQueryItem(name:"entry",value:entry.id)]
+        return parts.url
+    }
+
     func dragProvider(_ entry: Entry) -> NSItemProvider? {
-        let url: URL
-        if let file = entry.place.url {
-            url = file
-        } else {
-            guard entry.place.isSSH else { return nil }
-            var parts = URLComponents()
-            parts.scheme = "cairn-drag"
-            parts.host = dragSession
-            parts.queryItems = [URLQueryItem(name:"entry",value:entry.id)]
-            guard let remote = parts.url else { return nil }
-            url = remote
-        }
+        guard let url = dragURL(entry) else { return nil }
         let provider = NSItemProvider()
         let value = url.absoluteString
         let visibility: NSItemProviderRepresentationVisibility = entry.place.isSSH ? .ownProcess : .all
@@ -612,16 +614,15 @@ enum Dialog: String, Identifiable {
     }
     func duplicate() {
         let entries = selected
-        guard !entries.isEmpty, !duplicatePending else { return }
-        duplicatePending = true
+        guard !entries.isEmpty else { return }
         let suffix = tr("duplicate.copy")
-        let reserved = Set(transfers.pending.map(\.destination) + (transfers.running.map { [$0.destination] } ?? []))
+        let previous = duplicateTask
         tasks += 1
-        Task {
-            defer {
-                tasks -= 1
-                duplicatePending = false
-            }
+        duplicateTask = Task {
+            defer { tasks -= 1 }
+            // Capture the selection immediately, but reserve names after earlier requests enqueue.
+            await previous?.value
+            let reserved = Set(transfers.pending.map(\.destination) + (transfers.running.map { [$0.destination] } ?? []))
             do {
                 let pairs = try await Task.detached(priority:.userInitiated) {
                     var planned = Set<Place>()

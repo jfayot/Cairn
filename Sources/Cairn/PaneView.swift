@@ -21,6 +21,46 @@ struct FileIcon: View {
     }
 }
 
+// SwiftUI's onDrag provides one item per tile. A native session lets a tile
+// supply one pasteboard item for every selected file.
+@MainActor private final class GridDragSource: NSObject, NSDraggingSource {
+    private(set) var urls = [URL]()
+
+    func begin(_ entry: Entry, in pane: Pane, app: Browser) {
+        guard urls.isEmpty, let event = NSApp.currentEvent, event.type == .leftMouseDragged,
+              let view = event.window?.contentView else { return }
+        let entries = pane.actionIDs(for:entry).count > 1 ? pane.chosen : [entry]
+        let sources = entries.compactMap { app.dragURL($0) }
+        guard !sources.isEmpty, sources.count == entries.count else { return }
+        let point = view.convert(event.locationInWindow,from:nil)
+        let frame = NSRect(x:point.x-16,y:point.y-16,width:32,height:32)
+        let symbol = sources.count > 1 ? "doc.on.doc" : (entry.folder ? "folder.fill" : "doc.fill")
+        let icon = NSImage(systemSymbolName:symbol,accessibilityDescription:nil)
+        let items = sources.map { url in
+            let item: NSDraggingItem
+            if url.isFileURL {
+                item = NSDraggingItem(pasteboardWriter:url as NSURL)
+            } else {
+                // Keep SSH paths and session identifiers inside this process.
+                let marker = NSPasteboardItem()
+                marker.setString("",forType:.cairnEntry)
+                item = NSDraggingItem(pasteboardWriter:marker)
+            }
+            item.setDraggingFrame(frame,contents:icon)
+            return item
+        }
+        urls = sources
+        view.beginDraggingSession(with:items,event:event,source:self).draggingFormation = .stack
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        context == .withinApplication || urls.allSatisfy(\.isFileURL) ? .copy : []
+    }
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        urls = []
+    }
+}
+
 // AppKit finds the drag destination by hit-testing the view under the pointer.
 // A transparent overlay registers the whole pane, including its table or grid.
 private struct PaneDropTarget: NSViewRepresentable {
@@ -62,6 +102,9 @@ private struct PaneDropTarget: NSViewRepresentable {
         override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
         override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
             setTargeted(false)
+            if let source = sender.draggingSource as? GridDragSource {
+                return accept?(source.urls) ?? false
+            }
             let pb = sender.draggingPasteboard
             var urls = (pb.pasteboardItems ?? []).compactMap { item -> URL? in
                 guard let value = item.string(forType:.cairnEntry) else { return nil }
@@ -87,6 +130,7 @@ struct PaneView: View {
     @AppStorage("density") private var densityRaw = 1
     private var density: Density { Density(rawValue:densityRaw) ?? .normal }
     @State private var dropping = false
+    @State private var gridDrag = GridDragSource()
     @State private var rename = InlineRename()
     @FocusState private var focused: Bool
     var active: Bool { app.active === pane }
@@ -285,8 +329,10 @@ struct PaneView: View {
                     .background(pane.selection.contains(e.id) ? Color.accentColor.opacity(0.22) : .clear,in:RoundedRectangle(cornerRadius:8))
                     .contentShape(Rectangle())
                     .onTapGesture { gridClick(e) }
-                    .onDrag { app.dragProvider(e) ?? NSItemProvider() }
-                    .contextMenu { FileMenu(pane:pane,ids:[e.id]) }
+                    .gesture(DragGesture(minimumDistance:4).onChanged { _ in
+                        gridDrag.begin(e,in:pane,app:app)
+                    })
+                    .contextMenu { FileMenu(pane:pane,ids:pane.actionIDs(for:e)) }
                     .help(e.id)
                 }
             }.padding(10)
