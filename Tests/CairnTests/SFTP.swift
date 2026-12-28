@@ -295,3 +295,98 @@ private func interruptCopy(_ item: Transfer, directory: URL) throws -> SSHPartia
     try point.discard()
     #expect(try !Storage.exists(point.stage))
 }
+
+@Test func resumeRejectsChangedDownloadWithUnchangedMetadata() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("source"), target = s.b.child("copy")
+    var data = Data(repeating:32,count:650000)
+    try data.write(to:file.url!)
+    var item = Transfer(Place(file.path,on:"sftp://test"),target)
+    let point = try interruptCopy(item,directory:s.dir)
+    try #require(point.streamed >= 262144 && point.streamed < 600000)
+    item.partial = point
+    // Change bytes inside and beyond the saved prefix, keeping size and mtime.
+    data[65536] = 65
+    data[600000] = 66
+    try data.write(to:file.url!)
+    try fm.setAttributes([.modificationDate:point.info.date],ofItemAtPath:file.path)
+    let client = try localSFTP(s.dir)
+    try #require(try client.stat(file.path) == point.info)
+    let control = TransferControl(resumable:true)
+    #expect(throws:Problem.self) {
+        try SFTPTransfer.run(item,control) { _ in client }
+    }
+    #expect(control.snapshot.phase == .verifying)
+    #expect(control.snapshot.verified == 2 * point.streamed)
+    #expect(try !Storage.exists(target))
+    #expect(try Data(contentsOf:point.stage.url!) == Data(repeating:32,count:Int(point.streamed)))
+}
+
+private func resumeAfterLateCollision(upload: Bool, mode: Int, preserveMode: Bool) throws -> SFTPAttributes {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("source"), target = s.b.child("copy")
+    let payload = Data(repeating:44,count:100000)
+    try payload.write(to:file.url!)
+    try fm.setAttributes([.posixPermissions:mode],ofItemAtPath:file.path)
+    let control = TransferControl(resumable:true,preserveMode:true)
+    var item = upload ? Transfer(file,Place(target.path,on:"sftp://test")) :
+                        Transfer(Place(file.path,on:"sftp://test"),target)
+    #expect(throws:Problem.self) {
+        try SFTPTransfer.run(item,control) { _ in
+            try SFTPClient(transport:SSHTransport(executable:"/usr/libexec/sftp-server",
+                arguments:["-d",s.dir.path],control:control) {
+                if control.snapshot.bytes == payload.count && !fm.fileExists(atPath:target.path) {
+                    try s.write(target,"unrelated")
+                }
+            })
+        }
+    }
+    let point = try #require(control.partial)
+    try #require(point.streamed == payload.count)
+    let attrs = try SFTPTransfer.attributes(Place(point.stage.path),nil)
+    try #require((attrs.mode ?? 0) & 0o777 == UInt32(mode))
+    try #require(try Data(contentsOf:target.url!) == Data("unrelated".utf8))
+    try fm.removeItem(at:target.url!)
+    item.partial = point
+    let retry = TransferControl(resumable:true,preserveMode:preserveMode)
+    try SFTPTransfer.run(item,retry) { _ in try localSFTP(s.dir) }
+    #expect(try Data(contentsOf:target.url!) == payload)
+    #expect(!fm.fileExists(atPath:point.stage.path))
+    return try SFTPTransfer.attributes(target,nil)
+}
+
+@Test(arguments:[false,true]) func resumeWithPermissionPreservationDisabled(upload: Bool) throws {
+    let published = try resumeAfterLateCollision(upload:upload,mode:0o644,preserveMode:false)
+    #expect(published.permissions == "0600")
+}
+
+@Test(arguments:[false,true]) func resumeCompleteReadOnlyStage(upload: Bool) throws {
+    let published = try resumeAfterLateCollision(upload:upload,mode:0o444,preserveMode:true)
+    #expect(published.permissions == "0444")
+}
+
+@Test(arguments:[false,true]) func executableUploadWithoutSetstat(resumable: Bool) throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let file = s.a.child("source")
+    try s.write(file)
+    try fm.setAttributes([.posixPermissions:0o700],ofItemAtPath:file.path)
+    let target = Place(s.b.path,on:"sftp://test").child("copy")
+    let control = TransferControl(resumable:resumable)
+    try SFTPTransfer.run(Transfer(file,target),control) { _ in
+        try SFTPClient(transport:SSHTransport(executable:"/usr/libexec/sftp-server",
+            arguments:["-d",s.dir.path,"-P","setstat,lsetstat"],interrupt:{}))
+    }
+    let published = try SFTPTransfer.attributes(Place(target.path),nil)
+    #expect(published.permissions == "0700")
+}
+
+@Test func resumableEmptyFileRoundTrip() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let source = s.a.child("empty"), target = s.a.child("download")
+    let remote = Place(s.b.path,on:"sftp://test").child("copy")
+    try s.write(source,"")
+    for item in [Transfer(source,remote),Transfer(remote,target)] {
+        try SFTPTransfer.run(item,TransferControl(resumable:true)) { _ in try localSFTP(s.dir) }
+        #expect(try Data(contentsOf:URL(fileURLWithPath:item.destination.path)).isEmpty)
+    }
+}

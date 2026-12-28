@@ -22,8 +22,7 @@ enum SFTPTransfer {
         return SFTPAttributes(size:st.st_size,mode:UInt32(st.st_mode),modified:UInt32(clamping:st.st_mtimespec.tv_sec))
     }
 
-    static func setPermissions(_ info: SFTPAttributes, at file: Place, client: SFTPClient?) throws {
-        guard let mode = info.mode else { return }
+    static func setPermissions(_ mode: UInt32, at file: Place, client: SFTPClient?) throws {
         let bits = mode & 0o777
         if let client {
             let current = try attributes(file,client)
@@ -172,8 +171,9 @@ enum SFTPTransfer {
                 // Apply restrictive directory permissions after filling their children.
                 for node in plan.reversed() {
                     try control.checkpoint()
+                    guard let mode = node.info.mode else { continue }
                     let dest = node.relative.isEmpty ? root : root.child(node.relative)
-                    try setPermissions(node.info,at:dest,client:output)
+                    try setPermissions(mode,at:dest,client:output)
                 }
             }
         }

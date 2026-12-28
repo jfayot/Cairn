@@ -38,7 +38,10 @@ enum FileBlocks {
     static func hash(_ file: Place, client: SFTPClient?, from start: Int64 = 0, to end: Int64,
                      control: TransferControl) throws -> SHA256 {
         var hash = SHA256()
-        try read(file,client:client,from:start,to:end,control:control) { hash.update(data:$0) }
+        try read(file,client:client,from:start,to:end,control:control) { block in
+            hash.update(data:block)
+            control.didVerify(block.count)
+        }
         return hash
     }
 }
@@ -58,23 +61,19 @@ struct SSHPartial: Codable, Equatable, Sendable {
         let invalid = Problem(tr("resume.invalid"))
         let actual = try SFTPTransfer.attributes(stage,output)
         guard actual.regular, let length = actual.size, length > 0, length <= streamed,
+              length <= Int64.max / 2, output != nil || length == streamed,
               streamed <= (info.size ?? -1) else { throw invalid }
+        // SFTP modification times have one-second precision. Compare the entire
+        // staged prefix with the current source, even when metadata matches.
+        control.update(.init(phase:.verifying,total:length))
         let prefix = try FileBlocks.hash(stage,client:output,to:length,control:control)
-        if let input, output == nil {
-            // Validate every local byte. Check distant samples of the unchanged
-            // remote source without downloading the whole prefix a second time.
-            guard length == streamed, Data(prefix.finalize()) == digest else { throw invalid }
-            let width = min(length,Int64(32768))
-            for start in Set([0,(length-width)/2,length-width]) {
-                let remote = try FileBlocks.hash(source,client:input,from:start,to:start+width,control:control)
-                let local = try FileBlocks.hash(stage,client:nil,from:start,to:start+width,control:control)
-                guard remote.finalize() == local.finalize() else { throw invalid }
-            }
-        } else {
-            // A lost WRITE acknowledgement may leave more bytes on the server
-            // than Activity saw. Trust only the verified length actually present.
-            var origin = try FileBlocks.hash(source,client:input,to:length,control:control)
-            guard origin.finalize() == prefix.finalize() else { throw invalid }
+        let stagedDigest = prefix.finalize()
+        if length == streamed, Data(stagedDigest) != digest { throw invalid }
+        var origin = try FileBlocks.hash(source,client:input,to:length,control:control)
+        guard origin.finalize() == stagedDigest else { throw invalid }
+        if length < streamed {
+            // Some pending writes never reached the server. Check the rest of
+            // the saved digest too, but resume at the actual stage length.
             try FileBlocks.read(source,client:input,from:length,to:streamed,control:control) { origin.update(data:$0) }
             guard Data(origin.finalize()) == digest else { throw invalid }
         }
@@ -102,7 +101,9 @@ struct SSHPartial: Codable, Equatable, Sendable {
                      control: TransferControl) throws {
         let source = item.source, target = item.destination
         let invalid = Problem(tr("resume.invalid"))
-        guard info.regular, let size = info.size, size >= 0 else { throw invalid }
+        guard info.regular, let mode = info.mode, let size = info.size, size >= 0 else { throw invalid }
+        let executable = mode & 0o100 != 0
+        let ownerMode: UInt32 = executable ? 0o700 : 0o600
         let id = item.partial?.id ?? UUID()
         let stage = target.parent.child(".cairn-transfer-" + id.uuidString)
         var offset: Int64 = 0
@@ -128,17 +129,22 @@ struct SSHPartial: Codable, Equatable, Sendable {
         }
         do {
             try control.checkpoint()
+            // A late rename failure can leave a complete, read-only stage.
+            // A new empty file still needs to be created.
+            let needsWrite = !owned || offset < size
             if let output {
-                try output.upload(stage.path,size:size,executable:false,resumeAt:item.partial == nil ? nil : offset,
-                                  control:control,created:{ owned = true },progress:progress) { write in
-                    try FileBlocks.read(source,client:input,from:offset,to:size,control:control,paced:true) { block in
-                        remember(block)
-                        try write(block)
+                if needsWrite {
+                    try output.upload(stage.path,size:size,executable:executable,resumeAt:owned ? offset : nil,
+                                      control:control,created:{ owned = true },progress:progress) { write in
+                        try FileBlocks.read(source,client:input,from:offset,to:size,control:control,paced:true) { block in
+                            remember(block)
+                            try write(block)
+                        }
                     }
                 }
             } else {
-                let flags = O_WRONLY | O_NOFOLLOW | O_NONBLOCK | (owned ? O_APPEND : O_CREAT | O_EXCL)
-                let fd = open(stage.path,flags,0o600)
+                let access = needsWrite ? O_WRONLY | (owned ? O_APPEND : O_CREAT | O_EXCL) : O_RDONLY
+                let fd = open(stage.path,access | O_NOFOLLOW | O_NONBLOCK,0o600)
                 guard fd >= 0 else { throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno)) }
                 let handle = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
                 defer { try? handle.close() }
@@ -147,20 +153,22 @@ struct SSHPartial: Codable, Equatable, Sendable {
                     throw invalid
                 }
                 owned = true
-                try FileBlocks.read(source,client:input,from:offset,to:size,control:control) { block in
-                    try control.checkpoint()
-                    try handle.write(contentsOf:block)
-                    remember(block)
-                    progress(block.count)
+                if needsWrite {
+                    try FileBlocks.read(source,client:input,from:offset,to:size,control:control) { block in
+                        try control.checkpoint()
+                        try handle.write(contentsOf:block)
+                        remember(block)
+                        progress(block.count)
+                    }
+                    try handle.synchronize()
                 }
-                try handle.synchronize()
             }
             try control.checkpoint()
             guard streamed == size, try SFTPTransfer.attributes(source,input) == info else {
                 throw Problem(tr("error.changed",["name":source.title]))
             }
             let staged = try SFTPTransfer.attributes(stage,output)
-            guard staged.regular, staged.size == size else { throw invalid }
+            guard staged.regular, let stagedMode = staged.mode, staged.size == size else { throw invalid }
             if let date = info.modified {
                 if let output {
                     do { try output.modified(date,at:stage.path) }
@@ -168,9 +176,8 @@ struct SSHPartial: Codable, Equatable, Sendable {
                     catch SFTPError.status(3,_) {}
                 } else { try fm.setAttributes([.modificationDate:info.date],ofItemAtPath:stage.path) }
             }
-            var permissions = info
-            if !control.preserveMode { permissions.mode = (info.mode ?? 0) & 0o100 == 0 ? 0o600 : 0o700 }
-            if control.preserveMode || (permissions.mode == 0o700) {
+            let permissions = control.preserveMode ? mode & 0o777 : ownerMode
+            if stagedMode & 0o777 != permissions {
                 try SFTPTransfer.setPermissions(permissions,at:stage,client:output)
             }
             try control.checkpoint()
