@@ -433,7 +433,7 @@
 "guide.transfers" = "Transferts";
 "guide.transferControls" = "Ouvrez Activité dans la barre d’outils. Suspendez ou annulez le transfert en cours, ou changez l’ordre des éléments en attente. Suspendre la file laisse le transfert en cours se terminer. Les éléments en attente que vous suspendez laissent passer les suivants.";
 "guide.transferChecks" = "Dans le menu des options, activez la vérification SHA-256 des nouvelles copies locales, y compris sur les partages montés. Cairn contrôle le contenu des fichiers avant de publier la copie à destination. Les déplacements et les transferts via SSH ou rclone sont exclus.";
-"guide.transferHistory" = "Un échec n’interrompt pas la file. Corrigez le problème puis cliquez sur Réessayer pour relancer cet élément. Vérifiez d’abord si un dossier distant a été partiellement copié. Cairn conserve les 200 derniers résultats et chemins sur ce Mac. Effacez-les dans le menu des options.";
+"guide.transferHistory" = "Utilisez Reprendre pour vérifier et poursuivre la copie partielle d’un fichier SFTP, ou la corbeille pour la supprimer. Réessayer repart de zéro. Les 200 derniers résultats et chemins sont conservés sur ce Mac. Le menu des options règle le débit SFTP et les droits Unix.";
 "transfer.skipped" = "Certains éléments ont pu être ignorés car ils existent déjà. Vérifiez les deux emplacements avant de réessayer.";
 
 /* OpenSSH et SFTP */
@@ -496,3 +496,12 @@
 "ssh.modeNote" = "Seul cet élément sera modifié. Les bits spéciaux sont conservés. Si vous retirez vos propres droits, vous risquez de perdre l’accès à cet élément.";
 "ssh.modeChanged" = "L’élément a changé ou ne peut pas être modifié. Actualisez le dossier et vérifiez les droits.";
 "ssh.modeUnconfirmed" = "Le serveur n’a pas confirmé les droits demandés. Actualisez le dossier pour les vérifier.";
+
+"resume.invalid" = "La source ou la copie partielle a changé. Vérifiez les deux fichiers avant de supprimer la copie partielle et de réessayer.";
+"resume.limit" = "Limite de débit SFTP";
+"resume.unlimited" = "Sans limite";
+"resume.mode" = "Conserver les droits Unix via SFTP";
+"resume.saved" = "Copie partielle conservée";
+"resume.remove" = "Supprimer la copie partielle";
+"resume.clearNote" = "Effacer l’historique supprime les informations de reprise. Les fichiers partiels masqués restent sur le disque ou le serveur.";
+"sync.unsupported" = "La vérification du contenu nécessite des dossiers locaux, des volumes montés ou SSH natif. Choisissez Rapide pour rclone.";

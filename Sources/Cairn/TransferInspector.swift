@@ -5,6 +5,7 @@ struct TransferInspector: View {
     @Bindable var manager: TransferManager
     @State private var failuresOnly = false
     @State private var clearing = false
+    @State private var discarding: SSHPartial?
 
     var body: some View {
         VStack(alignment:.leading,spacing:9) {
@@ -22,6 +23,13 @@ struct TransferInspector: View {
                 }
                 Menu {
                     Toggle(tr("transfer.verify"),isOn:$manager.verifyCopies)
+                    Toggle(tr("resume.mode"),isOn:$manager.preserveMode)
+                    Picker(tr("resume.limit"),selection:$manager.sshLimit) {
+                        Text(tr("resume.unlimited")).tag(0)
+                        ForEach([1,2,5,10,25,50,100],id:\.self) { limit in
+                            Text(String(limit) + " MiB/s").tag(limit)
+                        }
+                    }
                     Divider()
                     Button(tr("transfer.clear"),role:.destructive) { clearing = true }
                         .disabled(manager.history.isEmpty)
@@ -31,6 +39,9 @@ struct TransferInspector: View {
             }
             if manager.paused {
                 Label(tr("inspector.pause"),systemImage:"pause.circle").foregroundStyle(.orange)
+            }
+            if manager.sshLimit > 0 {
+                Label("SSH · " + String(manager.sshLimit) + " MiB/s",systemImage:"speedometer").font(.caption)
             }
             if manager.verifyCopies {
                 Label(tr("transfer.verify"),systemImage:"checkmark.shield").font(.caption).foregroundStyle(.secondary)
@@ -70,7 +81,16 @@ struct TransferInspector: View {
         }.frame(maxHeight:.infinity)
         .confirmationDialog(tr("transfer.confirmClear"),isPresented:$clearing,titleVisibility:.visible) {
             Button(tr("transfer.clear"),role:.destructive) { manager.clearHistory(); failuresOnly = false }
-        }
+        } message: { Text(tr("resume.clearNote")) }
+        .confirmationDialog(tr("resume.remove"),isPresented:Binding(
+            get:{ discarding != nil },set:{ if !$0 { discarding = nil } }
+        ),titleVisibility:.visible,presenting:discarding) { partial in
+            Button(tr("resume.remove"),role:.destructive) {
+                guard !manager.involves({ $0 == partial.destination }) else { return }
+                app.work(tr("resume.remove"),{ try partial.discard() }) { manager.forget(partial) }
+            }
+            Button(tr("action.cancel"),role:.cancel) {}
+        } message: { partial in Text(partial.stage.id) }
     }
 
     private func icon(_ symbol: String,_ title: String, action: @escaping () -> Void) -> some View {
@@ -174,12 +194,21 @@ struct TransferInspector: View {
                 }
                 Spacer()
                 if entry.outcome != .completed {
-                    Button(tr("transfer.retry")) { app.retry(entry.item) }.buttonStyle(.link)
-                        .disabled(manager.running?.destination == entry.item.destination ||
-                                  manager.pending.contains { $0.destination == entry.item.destination })
+                    Button(entry.item.partial == nil ? tr("transfer.retry") : tr("transfer.resume")) {
+                        app.retry(entry.item)
+                    }.buttonStyle(.link)
+                        .disabled(manager.involves { $0 == entry.item.destination } || app.tasks > 0)
                 }
             }
             route(entry.item)
+            if let partial = entry.item.partial {
+                HStack {
+                    Label(tr("resume.saved"),systemImage:"arrow.triangle.2.circlepath").help(partial.stage.id)
+                    Spacer()
+                    icon("trash",tr("resume.remove")) { discarding = partial }
+                        .disabled(manager.involves { $0 == entry.item.destination } || app.tasks > 0)
+                }.font(.caption).foregroundStyle(.secondary)
+            }
             if let message = entry.diagnostic {
                 Text(message).font(.caption).textSelection(.enabled).lineLimit(4).help(message)
             }

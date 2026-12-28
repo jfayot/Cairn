@@ -119,8 +119,9 @@ Click **Activity** in the toolbar or open **Inspector → Activity**. Each selec
 
 - **Pause an active item** to hold it in place. Resume continues that operation. Cancel stops it at the next opportunity and lets the queue advance.
 - **Pause the queue** to finish the current item and wait before starting another. Use the arrows to reorder waiting items. Pause a waiting item to let others go ahead.
+- **Resume this transfer** continues an interrupted SFTP file copy when Activity has a saved partial file. Cairn reads the entire partial file and the matching part of the source again to check their SHA-256 digests before continuing. This can take time over a slow connection. To start over, discard the partial copy with the trash icon, then choose **Retry**.
 - **Retry** starts a fresh attempt at the original paths. Existing destinations are refused. If an item fails, the rest of the queue continues. Check the destination before retrying a remote transfer because a server may retain a partially copied directory.
-- **History** saves the 200 most recent outcomes, dates, byte counts and paths on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Quitting with unfinished work prompts you to cancel it. A relaunch restores history only.
+- **History** saves the 200 most recent outcomes, dates, byte counts, paths and any SFTP resume information on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Clearing history leaves hidden partial files in place. Quitting with unfinished work prompts you to cancel it. A relaunch restores history only.
 
 Local copies, including those on mounted shares, and downloads from SSH or rclone check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item without replacing existing files. Local moves use a same-volume rename. Use Copy for moves between volumes.
 
@@ -157,7 +158,9 @@ Cairn uses the OpenSSH client installed with macOS. The server must support SFTP
 
 Browse in either pane or the folder tree, create folders, rename items or move them within the same connection. The inspector shows Unix permissions and numeric owner and group IDs when available. Quick Look downloads a temporary copy. For a shell, see [SSH terminals](#ssh-terminals). To disconnect, close the server’s SSH terminals and finish or remove its transfers and click **⏏** in **Locations**. Affected tabs return to Home.
 
-Copies include hidden entries and empty directories. Use UTF-8 filenames and regular files or directories. A symbolic link or special file stops that copy. New files request owner-only permissions and retain the owner's execute bit. File timestamps are preserved when supported. Copies use temporary staging paths and refuse existing destinations. An interrupted connection may leave a hidden `.cairn-transfer-` item on the server. Check before retrying. To copy between a native SSH folder and an rclone profile, use a local folder in between.
+Copies include hidden entries and empty directories. Use UTF-8 filenames and regular files or directories. A symbolic link or special file stops that copy. File timestamps are preserved when supported. Copies use temporary staging paths and refuse existing destinations. An interrupted copy may leave a hidden `.cairn-transfer-` item at the destination. Check [Activity](#managing-transfers) before retrying. To copy between a native SSH folder and an rclone profile, use a local folder in between.
+
+By default, new files request owner-only permissions and retain the owner's execute bit. In **Activity → …**, choose **Preserve Unix permissions over SFTP** to copy read, write and execute permissions for the owner, group and others. Resuming a copy uses the current permission setting. You can also change the **SFTP speed limit** during a transfer.
 
 ### Editing SSH files
 
@@ -229,7 +232,7 @@ The optional unmount test creates a temporary 16 MB disk image, mounts it, unmou
 
 ## Current limitations
 
-ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Paused transfers resume within the current session. Retrying a failed or cancelled transfer starts from the beginning. Git uses the local system executable. Git previews show up to 2 MB of patch output. Repository changes and network actions run only when requested. Configure credentials for noninteractive use.
+ZIP tools list, filter, compress and extract local archives. Content search and editing support UTF-8 text up to 4 MB. Text comparison is limited to 2 MB per file. Paused transfers resume within the current session. Only individual SFTP file copies can resume from a saved partial file after an interruption. Git uses the local system executable. Git previews show up to 2 MB of patch output. Repository changes and network actions run only when requested. Configure credentials for noninteractive use.
 
 Custom themes, iCloud sync for favorites, user scripts, app removal, customizable shortcuts, default file browser integration and automatic upload of remote edits made in external editors are not yet available.
 

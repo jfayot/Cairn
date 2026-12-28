@@ -62,7 +62,7 @@ struct SFTPReader {
     }
 }
 
-struct SFTPAttributes: Hashable, Sendable {
+struct SFTPAttributes: Hashable, Sendable, Codable {
     var size: Int64?
     var owner: UInt32?
     var group: UInt32?
@@ -214,9 +214,10 @@ final class SFTPClient {
 
     // Bound the outstanding data to eight 32 KiB requests. Accept out-of-order
     // responses and restart at the exact next offset after a short read.
-    func download(_ path: String, size: Int64, control: TransferControl, consume: (Data) throws -> Void) throws {
+    func download(_ path: String, size: Int64, from start: Int64 = 0, control: TransferControl, consume: (Data) throws -> Void) throws {
+        guard start >= 0, start <= size else { throw SFTPError.malformed }
         let handle = try openFile(path,write:false)
-        var offset: Int64 = 0
+        var offset = start
         while offset < size {
             try control.checkpoint()
             var requests = [UInt32:(Int64,Int)]()
@@ -238,6 +239,7 @@ final class SFTPClient {
                 blocks[position] = block
             }
             while let block = blocks.removeValue(forKey:offset) {
+                try control.pace(block.count)
                 try consume(block)
                 offset += Int64(block.count)
             }
@@ -245,12 +247,26 @@ final class SFTPClient {
         try close(handle)
     }
 
-    func upload(_ path: String, size: Int64, executable: Bool, control: TransferControl,
+    func upload(_ path: String, size: Int64, executable: Bool, resumeAt: Int64? = nil, control: TransferControl,
                 created: () -> Void, progress: @escaping (Int) -> Void,
                 produce: (_ consume: (Data) throws -> Void) throws -> Void) throws {
-        let handle = try openFile(path,write:true,executable:executable)
-        created()
-        var offset: Int64 = 0
+        let handle: Data
+        if let position = resumeAt {
+            // WRITE only. Neither create nor truncate an interrupted stage.
+            guard position >= 0, position <= size else { throw Problem(tr("resume.invalid")) }
+            var p = try request(3,field(path) + uint(2) + uint(0),reply:102)
+            handle = try field(p.bytes())
+            var reply = try request(8,handle,reply:105)
+            let live = try reply.attributes()
+            guard live.regular, live.size == position else {
+                try? close(handle)
+                throw Problem(tr("resume.invalid"))
+            }
+        } else {
+            handle = try openFile(path,write:true,executable:executable)
+            created()
+        }
+        var offset = resumeAt ?? 0
         var pending = [UInt32:Int]()
         func acknowledge() throws {
             var reply = try packet()

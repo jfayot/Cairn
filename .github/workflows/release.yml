@@ -3,15 +3,12 @@ name: Release
 on:
   push:
     tags: ['v*']
-    branches: [main]
-    paths: ['releases/v0.7.0.md']
 
 permissions:
   contents: write
 
 jobs:
   build:
-    if: startsWith(github.ref, 'refs/tags/') || (github.event.before == '920b505bcf7518e474a2c37e30c45a374325f0b1' && github.event.head_commit.message == 'Release Cairn v0.7.0')
     runs-on: macos-15
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -22,11 +19,6 @@ jobs:
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
           tag="$GITHUB_REF_NAME"
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            tag=v0.7.0
-            test -s "releases/$tag.md"
-            ./swift-local test
-          fi
           test "$tag" = "v$version"
           echo "TAG=$tag" >> "$GITHUB_ENV"
 

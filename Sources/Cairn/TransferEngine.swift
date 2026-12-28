@@ -8,6 +8,7 @@ struct Transfer: Identifiable, Codable, Equatable, Sendable {
     let destination: Place
     let moving: Bool
     let verify: Bool
+    var partial: SSHPartial? = nil
 
     init(_ source: Place, _ destination: Place, moving: Bool = false, verify: Bool = false) {
         id = UUID()
@@ -42,6 +43,45 @@ final class TransferControl: @unchecked Sendable {
     private var process: Process?
     private var suspended = false
     private var progress = TransferProgress()
+    private var rateLimit: Int = 0
+    private var deadline: TimeInterval = 0
+    private var retained: SSHPartial?
+    let canResume: Bool
+    let preserveMode: Bool
+
+    init(resumable: Bool = false, preserveMode: Bool = false) {
+        canResume = resumable
+        self.preserveMode = preserveMode
+    }
+
+    var partial: SSHPartial? { condition.withLock { retained } }
+    func retain(_ point: SSHPartial?) { condition.withLock { retained = point } }
+
+    func setLimit(_ mib: Int) {
+        condition.withLock {
+            rateLimit = max(0,mib)
+            deadline = 0
+            condition.broadcast()
+        }
+    }
+
+    // One charge per payload block, including server-to-server copies.
+    // Wait on the worker condition so changing the limit or cancelling wakes it.
+    func pace(_ count: Int) throws {
+        condition.lock()
+        defer { condition.unlock() }
+        while true {
+            while paused && !cancelled { condition.wait() }
+            if cancelled { throw CancellationError() }
+            if rateLimit == 0 { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            if deadline <= now {
+                deadline = now + Double(count) / (Double(rateLimit) * 1_048_576)
+                return
+            }
+            _ = condition.wait(until:Date(timeIntervalSinceNow:min(deadline-now,0.05)))
+        }
+    }
 
     var isCancelled: Bool { condition.withLock { cancelled } }
     var snapshot: TransferProgress { condition.withLock { progress } }
@@ -190,7 +230,7 @@ enum TransferEngine {
         }
     }
 
-    private static func publish(_ from: URL, _ to: URL) throws {
+    static func publish(_ from: URL, _ to: URL) throws {
         guard renamex_np(from.path,to.path,UInt32(RENAME_EXCL)) != 0 else { return }
         let code = errno
         if code == EEXIST { throw Problem(tr("error.exists",["name":to.lastPathComponent])) }

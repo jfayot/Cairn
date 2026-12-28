@@ -433,7 +433,7 @@
 "guide.transfers" = "Transfers";
 "guide.transferControls" = "Open Activity in the toolbar. Pause or cancel the current item, or move waiting items up and down. Pausing the queue lets the current transfer finish. A paused waiting item lets other items pass.";
 "guide.transferChecks" = "Use the options menu to verify new local copies, including mounted shares, with SHA-256. Cairn checks file contents before making a copy visible at its destination. Moves and transfers involving SSH or rclone are excluded.";
-"guide.transferHistory" = "A failure leaves the remaining queue intact. Resolve the problem, then click Retry to start that item again. Check the destination first for partial remote folders. Cairn remembers the last 200 results and paths on this Mac. Clear them in the options menu.";
+"guide.transferHistory" = "Use Resume on an interrupted SFTP file to validate and continue a partial copy. Use the trash icon to discard it. Retry starts a fresh copy. The last 200 results and paths are stored on this Mac. The options menu controls SFTP speed and Unix permissions.";
 "transfer.skipped" = "Some items may have been skipped because they already exist. Check both locations before retrying.";
 
 /* OpenSSH and SFTP */
@@ -496,3 +496,12 @@
 "ssh.modeNote" = "Only this item will change. Special bits are preserved. Removing your own access may prevent you from reopening it.";
 "ssh.modeChanged" = "The item changed or cannot be modified. Refresh the folder and check its permissions.";
 "ssh.modeUnconfirmed" = "The server did not confirm the requested permissions. Refresh the folder to check them.";
+
+"resume.invalid" = "The source or partial file changed. Check both files before discarding the partial copy and retrying.";
+"resume.limit" = "SFTP speed limit";
+"resume.unlimited" = "Unlimited";
+"resume.mode" = "Preserve Unix permissions over SFTP";
+"resume.saved" = "Partial copy saved";
+"resume.remove" = "Discard Partial Copy";
+"resume.clearNote" = "Clearing history removes resume information. Hidden partial files stay on disk or on the server.";
+"sync.unsupported" = "Content checks require local folders, mounted volumes or native SSH. Choose Fast for rclone.";
