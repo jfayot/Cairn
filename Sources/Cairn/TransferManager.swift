@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 struct TransferRecord: Identifiable, Codable {
-    enum Outcome: String, Codable { case completed, failed, cancelled }
+    enum Outcome: String, Codable { case completed, failed, cancelled, skipped }
     var id: UUID { item.id }
     var item: Transfer
     let outcome: Outcome
@@ -42,6 +42,8 @@ struct TransferRate {
     private(set) var rate = TransferRate()
     private(set) var history: [TransferRecord]
     private(set) var earlierFailures = [TransferRecord]()
+    private(set) var conflict: CopyConflict?
+    private(set) var backups: [LocalBackup]
     var sshLimit: Int {
         didSet { defaults.set(sshLimit,forKey:"sshLimit"); control?.setLimit(sshLimit) }
     }
@@ -49,16 +51,26 @@ struct TransferRate {
     var verifyCopies: Bool { didSet { defaults.set(verifyCopies,forKey:"verifyTransfers") } }
 
     @ObservationIgnored var finished: ((TransferRecord) -> Void)?
+    @ObservationIgnored var moved: (([UndoMove]) -> Void)?
+    @ObservationIgnored var backedUp: ((LocalBackup) -> Void)?
+    @ObservationIgnored private var copies = [UUID:CopyConflict.Batch]()
+    private final class MoveGroup {
+        var remaining = 0
+        var completed = [UndoMove]()
+    }
+    @ObservationIgnored private var moves = [UUID:MoveGroup]()
     @ObservationIgnored var dock: ((TransferProgress?,Bool) -> Void)?
     @ObservationIgnored private var control: TransferControl?
     @ObservationIgnored private var timer: Task<Void,Never>?
     @ObservationIgnored private var saveTask: Task<Void,Never>?
+    @ObservationIgnored private var backupsChanged = false
     @ObservationIgnored private var activity: NSObjectProtocol?
     @ObservationIgnored private var whenStopped: (() -> Void)?
     private let worker: TransferEngine.Worker
     private let queue = DispatchQueue(label:"Cairn.Transfers",qos:.utility)
     private let defaults: UserDefaults
     private static let key = "transferHistory.v1"
+    private static let backupKey = "fileBackups.v1"
 
     init(defaults: UserDefaults = .standard,
          worker: @escaping TransferEngine.Worker = { try TransferEngine.run($0,$1) }) {
@@ -70,6 +82,9 @@ struct TransferRate {
         history = defaults.data(forKey:Self.key).flatMap {
             try? JSONDecoder().decode([TransferRecord].self,from:$0)
         } ?? []
+        backups = defaults.data(forKey:Self.backupKey).flatMap {
+            try? JSONDecoder().decode([LocalBackup].self,from:$0)
+        } ?? []
     }
 
     var hasWork: Bool { running != nil || !pending.isEmpty }
@@ -79,10 +94,48 @@ struct TransferRate {
         running?.involves(matches) == true || pending.contains { $0.involves(matches) }
     }
 
-    func enqueue(_ items: [Transfer]) {
+    func enqueue(_ items: [Transfer], resolveCopies: Bool = false) {
         guard !items.isEmpty, whenStopped == nil else { return }
+        let group = MoveGroup()
+        let batch = resolveCopies ? CopyConflict.Batch(items) : nil
+        for item in items {
+            if item.moving, item.source.remote == nil, item.destination.remote == nil {
+                group.remaining += 1
+                moves[item.id] = group
+            } else if !item.moving, item.partial == nil, let batch { copies[item.id] = batch }
+        }
         pending.append(contentsOf:items)
         start()
+    }
+
+    func resolve(_ id: UUID, _ choice: CopyConflict.Choice, all: Bool) {
+        guard let conflict, conflict.id == id, running?.id == id,
+              choice != .replace || conflict.replacement != nil else { return }
+        self.conflict = nil
+        control?.answer(choice,all:all)
+    }
+
+    func remember(_ backup: LocalBackup) {
+        backups.insert(backup,at:0)
+        backupsChanged = true
+        scheduleSave()
+        backedUp?(backup)
+    }
+
+    func forget(_ backup: LocalBackup) {
+        backups.removeAll { $0.id == backup.id }
+        backupsChanged = true
+        saveHistory()
+    }
+
+    // Large selections can finish hundreds of small replacements per second.
+    // Coalesce writes during work and flush on queue stop or application exit.
+    private func scheduleSave() {
+        guard saveTask == nil else { return }
+        saveTask = Task { [weak self] in
+            do { try await Task.sleep(for:.seconds(1)) } catch { return }
+            self?.saveHistory()
+        }
     }
 
     // Queue pause leaves a running transfer alone. Holding an individual waiting
@@ -111,6 +164,7 @@ struct TransferRate {
     func cancel(_ id: UUID) {
         if let item = running, item.id == id {
             cancelling = true
+            conflict = nil
             control?.cancel()
         } else if let i = pending.firstIndex(where:{ $0.id == id }) {
             held.remove(id)
@@ -153,13 +207,24 @@ struct TransferRate {
         else if let data = try? JSONEncoder().encode(Array(history.prefix(200))) {
             defaults.set(data,forKey:Self.key)
         }
+        if backupsChanged {
+            if backups.isEmpty { defaults.removeObject(forKey:Self.backupKey) }
+            else if let data = try? JSONEncoder().encode(backups) { defaults.set(data,forKey:Self.backupKey) }
+            backupsChanged = false
+        }
     }
 
     private func start() {
         guard running == nil, !paused, whenStopped == nil,
               let index = pending.firstIndex(where:{ !held.contains($0.id) }) else { return }
         let item = pending.remove(at:index)
-        let token = TransferControl(resumable:true,preserveMode:preserveMode)
+        let token = TransferControl(resumable:true,preserveMode:preserveMode,batch:copies[item.id])
+        token.present = { [weak self] collision in
+            Task { @MainActor in
+                guard let self, self.running?.id == collision.id, !self.cancelling else { return }
+                self.conflict = collision
+            }
+        }
         token.setLimit(sshLimit)
         token.retain(item.partial)
         running = item
@@ -174,6 +239,9 @@ struct TransferRate {
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.milliseconds(250)) } catch { return }
                 guard let self, self.running?.id == item.id else { return }
+                if let target = token.redirected, self.running?.destination != target {
+                    self.running?.destination = target
+                }
                 self.sample(token.snapshot)
             }
         }
@@ -194,6 +262,9 @@ struct TransferRate {
 
     private func complete(_ item: Transfer, _ result: Result<Void,Error>, bytes: Int64) {
         var item = item
+        if let destination = control?.redirected { item.destination = destination }
+        if let backup = control?.backup { remember(backup) }
+        if let step = control?.undo { moves[item.id]?.completed.append(step) }
         let point = control?.partial
         if let previous = item.partial { forget(previous) }
         item.partial = point
@@ -205,6 +276,7 @@ struct TransferRate {
         running = nil
         switch result {
         case .success: record(item,.completed,bytes:bytes)
+        case .failure(let error) where error is CopyConflict.Skipped: record(item,.skipped,bytes:0)
         case .failure(let error) where error is CancellationError: record(item,.cancelled,bytes:bytes)
         case .failure(let error): record(item,.failed,bytes:bytes,diagnostic:error.localizedDescription)
         }
@@ -222,6 +294,11 @@ struct TransferRate {
     }
 
     private func record(_ item: Transfer, _ outcome: TransferRecord.Outcome, bytes: Int64, diagnostic: String? = nil) {
+        copies[item.id] = nil
+        if let group = moves.removeValue(forKey:item.id) {
+            group.remaining -= 1
+            if group.remaining == 0, !group.completed.isEmpty { moved?(group.completed) }
+        }
         let entry = TransferRecord(item:item,outcome:outcome,date:Date(),bytes:bytes,diagnostic:diagnostic)
         history.insert(entry,at:0)
         // Keep every failed item retryable for this session, even in a large selection.
@@ -229,12 +306,7 @@ struct TransferRate {
             let removed = history.removeLast()
             if removed.outcome == .failed || removed.item.partial != nil { earlierFailures.append(removed) }
         }
-        if saveTask == nil {
-            saveTask = Task { [weak self] in
-                do { try await Task.sleep(for:.seconds(1)) } catch { return }
-                self?.saveHistory()
-            }
-        }
+        scheduleSave()
         finished?(entry)
     }
 }

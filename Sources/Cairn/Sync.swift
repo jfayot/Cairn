@@ -91,13 +91,13 @@ extension Sync {
         if b.date > a.date && direction != 0 { return (b,a) }
         return nil
     }
-    static func applyUpdates(_ updates: [(Entry,Entry)], onBackup: @MainActor (String) -> Void) async throws {
+    static func applyUpdates(_ updates: [(Entry,Entry)], onBackup: @MainActor (LocalBackup) -> Void) async throws {
         for (source,target) in updates {
             let backup = try update(source,target)
-            await onBackup(target.id + " → " + backup.path)
+            await onBackup(backup)
         }
     }
-    static func update(_ source: Entry, _ target: Entry) throws -> URL {
+    static func update(_ source: Entry, _ target: Entry) throws -> LocalBackup {
         guard let from = source.place.url, let to = target.place.url, from != to,
               source.date > target.date else { throw Problem(tr("error.update")) }
         func verify(_ url: URL,_ snapshot: Entry) throws {
@@ -106,14 +106,14 @@ extension Sync {
                   Int64(v.fileSize ?? -1) == snapshot.size else { throw Problem(tr("error.changed",["name":url.lastPathComponent])) }
         }
         try verify(from,source)
+        let expected = try LocalVersion(to)
+        try verify(to,target)
         let parent = to.deletingLastPathComponent()
         let stage = parent.appendingPathComponent(".cairn-stage-" + UUID().uuidString)
-        let backup = ".cairn-backup-" + UUID().uuidString
         try fm.copyItem(at:from,to:stage)
         defer { try? fm.removeItem(at:stage) }
         try verify(from,source)
         try verify(to,target)
-        _ = try fm.replaceItemAt(to,withItemAt:stage,backupItemName:backup,options:[.withoutDeletingBackupItem,.usingNewMetadataOnly])
-        return parent.appendingPathComponent(backup)
+        return try LocalBackup.replace(to,expected:expected,with:stage)
     }
 }

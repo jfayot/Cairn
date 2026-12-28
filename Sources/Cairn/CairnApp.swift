@@ -35,7 +35,7 @@ struct CairnApp: App {
             MainView().environment(app).environment(\.locale,Localization.shared.locale)
                 .frame(minWidth:860,minHeight:490)
                 .onAppear {
-                    appDelegate.manager = app.transfers
+                    appDelegate.browser = app
                     app.transfers.dock = { TransferDock.display($0,paused:$1) }
                     NSApp.setActivationPolicy(.regular)
                     NSApp.activate(ignoringOtherApps:true)
@@ -225,6 +225,7 @@ struct Shortcuts: Commands {
 
 struct MainView: View {
     @Environment(Browser.self) var app
+    @Environment(\.undoManager) var undoManager
     @AppStorage("theme") var theme = 0
     @AppStorage("hidden") var hidden = false
     @AppStorage("git") var git = true
@@ -236,6 +237,7 @@ struct MainView: View {
                 TerminalPanel(maximum:bounds.size.height - (app.dual && app.stacked ? 312 : 155))
             }
         }
+        .onChange(of:undoManager,initial:true) { _,manager in app.undoManager = manager }
         .onDisappear { app.stopTerminals(); SSHConnections.shared.closeAll() }
         .onChange(of:app.openRemotes) { old,new in
             for remote in Set(old).subtracting(new) { SSHConnections.shared.disconnect(remote) }
@@ -246,6 +248,9 @@ struct MainView: View {
         .onChange(of:git) { app.left.refresh(); app.right.refresh() }
         .quickLookPreview($app.preview)
         .sheet(item:$app.dialog) { dialog in DialogView(type:dialog).environment(app) }
+        .sheet(item:Binding(get:{ app.dialog == nil ? app.transfers.conflict : nil },set:{ _ in })) { conflict in
+            ConflictDialog(conflict:conflict,manager:app.transfers).id(conflict.id)
+        }
         .alert(tr("alert.interrupted"),isPresented:Binding(get:{app.error != nil},set:{ if !$0 {app.error = nil} })) {
             Button(tr("action.ok")) { app.error = nil }
         } message: { Text(app.error ?? "") }

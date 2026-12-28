@@ -458,3 +458,25 @@ private func resumeAfterLateCollision(upload: Bool, mode: Int, preserveMode: Boo
         #expect(try Data(contentsOf:URL(fileURLWithPath:item.destination.path)).isEmpty)
     }
 }
+
+@Test func sftpKeepBothOnUploadAndDownload() throws {
+    let s = try Sandbox(); defer { s.clean() }
+    let src = s.a.child("a.txt"), dst = s.b.child("a.txt")
+    try s.write(src,"new")
+    try s.write(dst,"old")
+    let remote = Place(dst.path,on:"sftp://test")
+    for item in [Transfer(src,remote),Transfer(remote,src)] {
+        let control = TransferControl(resumable:true,batch:CopyConflict.Batch([item]))
+        control.present = { [weak control] conflict in
+            #expect(conflict.replacement == nil)
+            control?.answer(.keepBoth,all:false)
+        }
+        try SFTPTransfer.run(item,control) { _ in try localSFTP(s.dir) }
+        let copy = try #require(control.redirected)
+        #expect(copy.parent == item.destination.parent)
+        #expect(copy.title == "a \(tr("duplicate.copy")).txt")
+        #expect(try String(contentsOfFile:copy.path,encoding:.utf8) == (item.source.isSSH ? "old" : "new"))
+    }
+    #expect(try String(contentsOfFile:dst.path,encoding:.utf8) == "old")
+    #expect(try String(contentsOfFile:src.path,encoding:.utf8) == "new")
+}

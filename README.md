@@ -1,4 +1,4 @@
-# Cairn 0.8.0
+# Cairn 0.9.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
@@ -17,6 +17,8 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **Find files** by filtering the current view or searching subfolders by name or tag. Search inside local UTF-8 text files.
 - **Create, copy, duplicate and move files and folders** using keyboard shortcuts and context menus. Select multiple items, drag local and SSH files between panes and confirm before moving items to the Trash.
 - **Rename files in batches** with find and replace, optional prefixes, automatic numbering and a preview of the new names.
+- **Undo local moves and renames** with ⌘Z, including batch renames and moves to the Trash.
+- **Resolve copy conflicts** with Skip, Keep Both or Replace. Restore previous versions of replaced local files from Activity.
 - **[Manage transfers](#managing-transfers)** in Activity. Track bytes, speed and time remaining, pause or cancel individual items, reorder the queue and retry failures.
 - **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
@@ -52,7 +54,9 @@ Right-click a selection for available actions. The filter at the bottom matches 
 
 Press ⌘P for **Quick Open**. Type part of a name to see up to 60 distinct matches from favorites, open tabs and the active pane’s visible items. Press Return to open the first match. Press ⌘? for the built-in guide and shortcut reference.
 
-Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a save fails, the editor stays open with your draft. Copy your changes before closing the editor to resolve a conflict.
+Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a save fails, the editor stays open with your draft. Copy your changes before closing the editor to resolve a conflict. Cairn asks before discarding changes and keeps the app open while you have an unsaved draft.
+
+Use **Edit → Undo** (⌘Z) after a local move, rename, batch rename or move to the Trash. One command undoes the successful items in a selection once the operation finishes. Cairn checks each item's identity and requires the original names to be free. Undo lasts for the current window session. Remote operations and copies are excluded.
 
 | Shortcut | Action |
 | --- | --- |
@@ -72,6 +76,7 @@ Choose **Edit Text…** to edit a UTF-8 file. If the file changed on disk or a s
 | ⌘⌥C / ⌘⌥V | Copy / paste local files |
 | ⌘⇧R | Rename, with a preview for multiple items |
 | ⇧⌘D | Duplicate the selection |
+| ⌘Z | Undo a local move, rename, batch rename or move to the Trash |
 | ⌘⇧S | Compare folder trees |
 | ⌥⌘G / ⌘↩ | Git Status & Changes / commit staged changes in the Git sheet |
 | ⌘⇧. | Toggle hidden files |
@@ -121,13 +126,21 @@ Click **Activity** in the toolbar or open **Inspector → Activity**. Each selec
 - **Pause the queue** to finish the current item and wait before starting another. Use the arrows to reorder waiting items. Pause a waiting item to let others go ahead.
 - **Resume this transfer** continues an interrupted SFTP file copy when Activity has a saved partial file. Cairn reads the entire partial file and the matching part of the source again to check their SHA-256 digests before continuing. This can take time over a slow connection. To start over, discard the partial copy with the trash icon, then choose **Retry**.
 - **Retry** starts a fresh attempt at the original paths. Existing destinations are refused. If an item fails, the rest of the queue continues. Check the destination before retrying a remote transfer because a server may retain a partially copied directory.
-- **History** saves the 200 most recent outcomes, dates, byte counts, paths and any SFTP resume information on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Clearing history leaves hidden partial files in place. Quitting with unfinished work prompts you to cancel it. A relaunch restores history only.
+- **History** saves the 200 most recent outcomes, dates, byte counts, paths and any SFTP resume information on this Mac. Error details stay in the current session. Use the filter to see failures or the **…** menu to clear history. Clearing history leaves hidden partial files and backups in place. A relaunch restores history and the backup list. The queue starts empty.
 
-Local copies, including those on mounted shares, and downloads from SSH or rclone check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item without replacing existing files. Local moves use a same-volume rename. Use Copy for moves between volumes.
+Quitting with transfers in the queue prompts you to cancel them. During other operations, including batch renames, sync replacements, saves, undo and unmounts, Cairn stays open. Quit again when the operation finishes.
+
+Local copies, including those on mounted shares, and downloads from SSH or rclone check available destination space when reported. This estimate uses logical file sizes. Cairn stages the copy on the destination volume and publishes the completed item. Local moves use a same-volume rename. Use Copy for moves between volumes.
 
 Choose **… → Verify new local copies (SHA-256)** before queuing a copy to compare regular file contents, folder entries and symbolic link targets before publishing. Verification adds a read of both trees and excludes extended attributes, moves and transfers involving SSH or rclone. The option is off by default.
 
 Progress shows logical bytes for the active item. A rename or an APFS clone can finish immediately. For SFTP, Cairn counts bytes written locally or acknowledged by the server. For rclone, progress depends on the statistics the tool supplies. Cairn requests immutable copies from rclone and cannot roll back files already received by that service. A long pause can cause a network timeout.
+
+### Copy conflicts and backups
+
+When a copy, paste or drop reaches an existing name, **Skip** leaves that item alone and **Keep Both** gives the incoming copy a unique name. **Replace** is available for two distinct regular local files, including those on mounted volumes. It saves the previous version beside the destination. **Apply to all** covers the remaining conflicts in that copy request only. If Replace is unavailable, Cairn asks again. Moves, retries, sync additions and resumed transfers still refuse existing destinations.
+
+Open **Activity → Backups** to see local replacements made by copy or sync since 0.9.0. **Restore** copies the backup to the original path. If that path is occupied, the restored file gets a new name. The magnifying glass reveals the hidden backup in Finder. Removing a record from the list leaves the backup on disk. Keep the backup in its original folder so Cairn can verify and restore it.
 
 ## Comparing and syncing folders
 
@@ -135,7 +148,7 @@ Recursive comparison checks names, sizes and modification times with one-second 
 
 Cairn compares the contents of macOS packages, including apps, even though each package appears as one item in the browser. Changes inside existing packages start unchecked. Review them carefully because changing a signed app can invalidate its signature.
 
-By default, sync adds only missing items. Check the direction before confirming. A missing folder is copied in full, including hidden files. Select each newer local file you want to use to replace an older version. Cairn keeps the older version in the destination folder under a hidden name beginning with `.cairn-backup-`. Check **Inspector → Log** for the path and show hidden files to find it.
+By default, sync adds only missing items. Check the direction before confirming. A missing folder is copied in full, including hidden files. Select each newer local file you want to use to replace an older version. Cairn keeps the older version in the destination folder under a hidden name beginning with `.cairn-backup-`. Open **Activity → Backups** to restore it or check **Inspector → Log** for the path.
 
 Sync never deletes items to mirror another folder. If a batch stops on an error, the log still lists backups for completed replacements. New items use the transfer queue. Replacements run separately with their own backup checks.
 
@@ -199,7 +212,7 @@ Use full Xcode with Swift 6.2 or later. Open `Package.swift` in Xcode or use the
 open dist/Cairn.app
 ```
 
-The release workflow runs `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle. The tag must match the app version. A nonempty `releases/v<version>.md` supplies the release description when present. Otherwise GitHub generates the notes.
+The release workflow runs the test suite and `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle. The tag must match the app version. The workflow checks the Apple Silicon executable and ZIP before publishing. A nonempty `releases/v<version>.md` supplies the release description when present. Otherwise GitHub generates the notes.
 
 The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
 
@@ -215,7 +228,10 @@ CAIRN_CLICKS=1 ./swift-local test --filter renameClicks
 CAIRN_CLICKS=1 ./swift-local test --filter folderDoubleClick
 CAIRN_CLICKS=1 ./swift-local test --filter treeClicks
 CAIRN_CLICKS=1 ./swift-local test --filter terminalWindow
+CAIRN_CLICKS=1 ./swift-local test --filter conflictWindow
 ```
+
+The optional Trash test moves one temporary file to the macOS Trash and restores it using Undo. Run it with `CAIRN_TRASH=1 ./swift-local test --filter undoTemporaryTrash`.
 
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
@@ -224,6 +240,7 @@ The optional unmount test creates a temporary 16 MB disk image, mounts it, unmou
 - `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
 - `Browser.swift` manages panes and tabs. `FolderTree.swift` manages the sidebar tree.
 - `TransferManager.swift` schedules transfers and saves history. `TransferEngine.swift` performs the work and `TransferInspector.swift` provides Activity and Dock progress.
+- `CopyConflict.swift` handles choices for existing destinations. `Recovery.swift` manages local backups, restoration and Undo.
 - `Terminal.swift` hosts SwiftTerm. `ShellIntegration.swift` connects the browser to the zsh line editor over a private Unix socket without editing user startup files.
 - `Sync.swift` implements search and synchronization.
 - `CairnApp.swift`, `PaneView.swift`, `Accessories.swift`, `Dialogs.swift`, `Inspection.swift` and `HelpGuide.swift` define the interface.

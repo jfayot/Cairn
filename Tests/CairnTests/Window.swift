@@ -725,3 +725,50 @@ import SwiftUI
     terminal.send(txt:"exit\r")
     try await waitForShell { shell.exited }
 }
+
+@Test(.enabled(if: ProcessInfo.processInfo.environment["CAIRN_CLICKS"] == "1"))
+@MainActor func conflictWindow() async throws {
+    _ = NSApplication.shared
+    let s = try Sandbox(); defer { s.clean() }
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName:suite))
+    defer { defaults.removePersistentDomain(forName:suite) }
+    let manager = TransferManager(defaults:defaults)
+    let model = Browser(manager:manager)
+    let layout = (model.sidebar,model.inspector)
+    defer { (model.sidebar,model.inspector) = layout }
+    model.sidebar = false
+    model.inspector = false
+    model.active.tabs = [Tab(place:s.a)]
+    model.active.index = 0
+    model.other.tabs = [Tab(place:s.b)]
+    model.other.index = 0
+    let file = s.a.child("Notes.txt")
+    try s.write(file,"new")
+    try s.write(s.b.child("Notes.txt"),"old")
+    model.active.rows = try Storage.list(s.a,hidden:false)
+    model.active.selection = [file.id]
+    let view = NSHostingView(rootView:MainView().environment(model))
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1160,height:670),styleMask:[.titled,.resizable],
+                          backing:.buffered,defer:false)
+    window.contentView = view
+    window.alphaValue = 0
+    window.orderFront(nil)
+    defer { manager.stopAll {}; window.orderOut(nil) }
+    view.layoutSubtreeIfNeeded()
+    model.send(false)
+    try await waitForShell { manager.conflict != nil && window.attachedSheet != nil }
+    let conflict = try #require(manager.conflict)
+    manager.resolve(conflict.id,.keepBoth,all:false)
+    try await waitForShell { !manager.hasWork && window.attachedSheet == nil }
+    #expect(manager.history.first?.outcome == .completed)
+    #expect(try Storage.exists(s.b.child("Notes \(tr("duplicate.copy")).txt")))
+    let undo = try #require(model.undoManager)
+    #expect(window.undoManager === undo)
+    #expect(model.renameInline(Entry(place:file,folder:false),to:"Renamed.txt"))
+    try await waitForShell { !manager.hasWork && undo.canUndo }
+    undo.undo()
+    try await waitForShell { !model.busy }
+    #expect(try Storage.exists(file))
+    #expect(try !Storage.exists(s.a.child("Renamed.txt")))
+}
