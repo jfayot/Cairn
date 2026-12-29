@@ -1,7 +1,7 @@
 # Cairn 0.10.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
-[![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
+[![Release](https://img.shields.io/github/v/release/jfayot/Cairn?color=brightgreen)](https://github.com/jfayot/Cairn/releases/latest)
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue)](#)
 [![MIT License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
