@@ -1,4 +1,4 @@
-# Cairn 0.10.0
+# Cairn
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/jfayot/Cairn?color=brightgreen)](https://github.com/jfayot/Cairn/releases/latest)
