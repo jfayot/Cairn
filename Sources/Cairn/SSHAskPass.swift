@@ -20,7 +20,10 @@ final class SSHAskPass: @unchecked Sendable {
     static func prepare(_ address: SSHAddress, password: SSHPassword?, helper: URL? = Bundle.main.executableURL) throws -> SSHAskPass? {
         guard address.authentication == .password else { return nil }
         guard let password else { throw Problem(tr("ssh.reconnect",["name":address.account])) }
-        guard let helper, let user = address.user else { throw Problem(tr("ssh.handoff")) }
+        guard let helper, let user = address.user else {
+            print("[askpass] missing argument: helper=\(helper != nil) user=\(address.user != nil)")
+            throw Problem(tr("ssh.handoff"))
+        }
         return try SSHAskPass(helper:helper,prompt:"\(user)@\(address.host)'s password: ",password:password)
     }
 
@@ -49,12 +52,20 @@ final class SSHAskPass: @unchecked Sendable {
         // Pin the running application's code identity before launching ssh.
         // Integration tests run from an xctest bundle with a separate helper.
         var code: SecStaticCode?
-        if helper == Bundle.main.executableURL {
+        let isSelf = helper == Bundle.main.executableURL
+        print("[askpass] helper=\(helper.lastPathComponent) self=\(isSelf)")
+        if isSelf {
             var current: SecCode?
-            guard SecCodeCopySelf([],&current) == errSecSuccess, let current,
-                  SecCodeCopyStaticCode(current,[],&code) == errSecSuccess else { throw Problem(tr("ssh.handoff")) }
+            let own = SecCodeCopySelf([],&current)
+            print("[askpass] SecCodeCopySelf status=\(own) present=\(current != nil)")
+            guard own == errSecSuccess, let current else { throw Problem(tr("ssh.handoff")) }
+            let status = SecCodeCopyStaticCode(current,[],&code)
+            print("[askpass] SecCodeCopyStaticCode status=\(status) present=\(code != nil)")
+            guard status == errSecSuccess else { throw Problem(tr("ssh.handoff")) }
         } else {
-            guard SecStaticCodeCreateWithPath(helper as CFURL,[],&code) == errSecSuccess else { throw Problem(tr("ssh.handoff")) }
+            let status = SecStaticCodeCreateWithPath(helper as CFURL,[],&code)
+            print("[askpass] SecStaticCodeCreateWithPath status=\(status) present=\(code != nil)")
+            guard status == errSecSuccess else { throw Problem(tr("ssh.handoff")) }
         }
         guard let code, let hash = Self.identity(code) else { throw Problem(tr("ssh.handoff")) }
         expectedHash = hash
@@ -64,15 +75,26 @@ final class SSHAskPass: @unchecked Sendable {
         let directory = "/tmp/cairn-askpass-" + UUID().uuidString
         let path = directory + "/login"
         self.path = path
-        guard mkdir(directory,0o700) == 0 else { throw Problem(tr("ssh.handoff")) }
+        guard mkdir(directory,0o700) == 0 else {
+            let failure = errno
+            print("[askpass] mkdir errno=\(failure)")
+            throw Problem(tr("ssh.handoff"))
+        }
         let fd = socket(AF_UNIX,SOCK_STREAM,0)
-        guard fd >= 0, fcntl(fd,F_SETFD,FD_CLOEXEC) == 0, fcntl(fd,F_SETFL,O_NONBLOCK) == 0,
-              Self.socketAddress(path,{ bind(fd,$0,$1) }), listen(fd,1) == 0 else {
+        func check(_ ok: Bool, _ operation: String) -> Bool {
+            let failure = errno
+            if !ok { print("[askpass] \(operation) errno=\(failure)") }
+            return ok
+        }
+        guard check(fd >= 0,"socket"), check(fcntl(fd,F_SETFD,FD_CLOEXEC) == 0,"F_SETFD"),
+              check(fcntl(fd,F_SETFL,O_NONBLOCK) == 0,"F_SETFL"),
+              check(Self.socketAddress(path,{ bind(fd,$0,$1) }),"bind"), check(listen(fd,1) == 0,"listen") else {
             if fd >= 0 { close(fd) }
             unlink(path)
             rmdir(directory)
             throw Problem(tr("ssh.handoff"))
         }
+        print("[askpass] listener ready")
         listener = DispatchSource.makeReadSource(fileDescriptor:fd,queue:.global(qos:.userInitiated))
         listener.setCancelHandler {
             close(fd)
@@ -138,8 +160,11 @@ final class SSHAskPass: @unchecked Sendable {
 
     private static func identity(_ code: SecStaticCode) -> Data? {
         var info: CFDictionary?
-        guard SecCodeCopySigningInformation(code,[],&info) == errSecSuccess else { return nil }
-        return (info as? [CFString:Any])?[kSecCodeInfoUnique] as? Data
+        let status = SecCodeCopySigningInformation(code,[],&info)
+        let fields = info as? [CFString:Any]
+        let hash = fields?[kSecCodeInfoUnique] as? Data
+        print("[askpass] SecCodeCopySigningInformation status=\(status) fields=\(fields != nil) kSecCodeInfoUnique=\(hash != nil)")
+        return status == errSecSuccess ? hash : nil
     }
 
     // Called before SwiftUI initializes. No Keychain lookup, app preferences
