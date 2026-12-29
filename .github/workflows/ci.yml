@@ -18,40 +18,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check host and build tests once
+      - name: Verify the full suite on Intel
         run: |
           test "$(uname -m)" = x86_64
-          xcodebuild -version
-          ulimit -n
-          ./swift-local build --build-tests
-
-      - name: Compare host and build product signatures
-        run: |
-          for target in "$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain/usr/libexec/swift/pm/swiftpm-testing-helper" \
-                        .build/debug/CairnPackageTests.xctest/Contents/MacOS/CairnPackageTests .build/debug/Cairn /usr/bin/true
-          do
-            echo "Inspecting $target"
-            /usr/bin/codesign -dv --verbose=2 "$target" 2>&1 | grep -E '^(Identifier=|Signature|CodeDirectory|TeamIdentifier=|.*not signed|.*No such file)' || true
-          done
-
-      - name: Original host in the full suite
-        continue-on-error: true
-        run: ./swift-local test --skip-build
-
-      - name: Original host in isolation
-        continue-on-error: true
-        run: ./swift-local test --skip-build --filter sshPasswordBoundaries
-
-      - name: Explicit Apple-signed fixture in isolation
-        env:
-          CAIRN_TEST_SIGNED_HELPER: /usr/bin/true
-        run: ./swift-local test --skip-build --filter sshPasswordBoundaries
-
-      - name: Ad hoc signed Cairn copy in the full suite
-        if: always() && !cancelled()
-        run: |
-          export CAIRN_TEST_SIGNED_HELPER="$RUNNER_TEMP/Cairn"
-          cp .build/debug/Cairn "$CAIRN_TEST_SIGNED_HELPER"
-          /usr/bin/codesign --force --sign - "$CAIRN_TEST_SIGNED_HELPER"
-          /usr/bin/codesign --verify --strict "$CAIRN_TEST_SIGNED_HELPER"
-          ./swift-local test --skip-build
+          ./swift-local test

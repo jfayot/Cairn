@@ -43,13 +43,7 @@ import Testing
     #expect(try SSHAskPass.prepare(key,password:password) == nil)
     #expect(SSHAskPass.environment(nil)["SSH_ASKPASS_REQUIRE"] == "never")
     #expect(throws:Problem.self) { try SSHAskPass.prepare(direct,password:nil) }
-    let channel: SSHAskPass
-    // The test only prepares and cancels this listener. It never executes a helper.
-    if let path = ProcessInfo.processInfo.environment["CAIRN_TEST_SIGNED_HELPER"] {
-        channel = try #require(try SSHAskPass.prepare(direct,password:password,helper:URL(fileURLWithPath:path)))
-    } else {
-        channel = try #require(try SSHAskPass.prepare(direct,password:password))
-    }
+    let channel = try #require(try SSHAskPass.prepare(direct,password:password))
     let env = SSHAskPass.environment(channel)
     #expect(env["SSH_ASKPASS_REQUIRE"] == "force")
     #expect(!env.values.contains { $0.contains(secret) })
