@@ -1,27 +1,33 @@
-name: Release
+name: Package Cairn v0.10.0
 
 on:
   push:
-    tags: ['v*']
+    branches: ['release/v0.10.0']
+    paths: ['.github/workflows/release.yml']
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event.before == '9fe38f703386839d4f03e13a546680fe874d15d3' && github.event.head_commit.message == 'Package Cairn v0.10.0 from the tested PR 6 merge'
     runs-on: macos-15
     env:
+      SOURCE: '9fe38f703386839d4f03e13a546680fe874d15d3'
+      TAG: v0.10.0
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.SOURCE }}
           persist-credentials: false
 
       - name: Check release version
         run: |
           version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
-          test "$GITHUB_REF_NAME" = "v$version"
-          echo "TAG=v$version" >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$TAG" = "v$version"
+          test -s "releases/$TAG.md"
 
       - name: Test release
         run: ./swift-local test --no-parallel
@@ -43,6 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes=(--generate-notes)
-          if [[ -s "releases/$TAG.md" ]]; then notes=(--notes-file "releases/$TAG.md"); fi
-          gh release create "$TAG" "$ASSET" --verify-tag --title "Cairn $TAG" "${notes[@]}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already published"
+            exit 0
+          fi
+          gh release create "$TAG" "$ASSET" --target "$SOURCE" --title "Cairn $TAG" --notes-file "releases/$TAG.md"
