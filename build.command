@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -eu
 cd "${0:A:h}"
-./swift-local build -c release -debug-info-format none
+./swift-local build --arch "${CAIRN_ARCH:-$(uname -m)}" -c release -debug-info-format none
 app="$PWD/dist/Cairn.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp .build/release/Cairn "$app/Contents/MacOS/Cairn"

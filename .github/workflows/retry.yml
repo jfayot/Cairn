@@ -1,0 +1,81 @@
+name: Retry macOS allocation
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+  pull-requests: read
+
+jobs:
+  retry:
+    # GitHub reports a failed run with a cancelled job when no host is acquired.
+    # A user or concurrency cancellation instead cancels the entire run.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    steps:
+      # This workflow has write access. Never check out or execute PR code here.
+      - name: Retry only the current, unassigned macOS job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: python
+        run: |
+          from datetime import datetime
+          import json
+          import os
+          import subprocess
+          from urllib.parse import quote
+
+          with open(os.environ["GITHUB_EVENT_PATH"]) as event:
+              run = json.load(event)["workflow_run"]
+          repo = "repos/" + os.environ["GITHUB_REPOSITORY"]
+          endpoint = f"actions/runs/{run['id']}"
+          attempt = run["run_attempt"]
+
+          def get(path, *args):
+              return json.loads(subprocess.check_output(
+                  ["gh", "api", "--method", "GET", f"{repo}/{path}", *args]))
+
+          def allocation_failed():
+              jobs = get(f"{endpoint}/attempts/{attempt}/jobs")["jobs"]
+              if len(jobs) != 1:
+                  return False
+              job = jobs[0]
+              if (job["labels"] not in (["macos-15"], ["macos-15-intel"]) or
+                      job["conclusion"] != "cancelled" or job.get("runner_id") != 0 or
+                      job.get("steps") != []):
+                  return False
+              # Observed allocation failures took 900–912 seconds, including queue time.
+              elapsed = datetime.fromisoformat(job["completed_at"]) - datetime.fromisoformat(job["created_at"])
+              return 870 <= elapsed.total_seconds() <= 960
+
+          def is_current():
+              branch, sha = run["head_branch"], run["head_sha"]
+              if run["path"] == ".github/workflows/ci.yml":
+                  if run["event"] == "push" and branch == "main":
+                      return get("git/ref/heads/main")["object"]["sha"] == sha
+                  if run["event"] == "pull_request" and run["head_repository"]:
+                      # workflow_run.pull_requests can be empty, especially for forks.
+                      source = run["head_repository"]
+                      head = f"{source['owner']['login']}:{branch}"
+                      pulls = get("pulls", "-f", "state=open", "-f", f"head={head}")
+                      numbers = {pr["number"] for pr in run["pull_requests"]}
+                      return any((not numbers or pr["number"] in numbers) and
+                                 pr["head"]["sha"] == sha and pr["head"]["repo"] and
+                                 pr["head"]["repo"]["id"] == source["id"] for pr in pulls)
+              if (run["path"] == ".github/workflows/release.yml" and
+                      run["event"] == "push" and branch.startswith("v")):
+                  return get("commits/refs/tags/" + quote(branch, safe=""))["sha"] == sha
+              return False
+
+          if allocation_failed() and is_current():
+              # A maintainer may already have re-run the workflow while this job queued.
+              latest = get(endpoint)
+              if latest["run_attempt"] == attempt and latest["conclusion"] == "failure":
+                  print(f"Requesting attempt {attempt + 1} of 3 for run {run['id']}")
+                  subprocess.run(["gh", "api", "--method", "POST", f"{repo}/{endpoint}/rerun"], check=True)
+          else:
+              print("No allocation timeout on a current revision. Skipping retry.")

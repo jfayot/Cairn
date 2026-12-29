@@ -225,6 +225,10 @@ Use full Xcode with Swift 6.2 or later. Open `Package.swift` in Xcode or use the
 open dist/Cairn.app
 ```
 
+CI skips changes confined to Markdown files and `.vscode/`. CI and releases start on Apple Silicon. Re-runs, including manual ones, use Intel and run the tests natively. If GitHub fails to assign a Mac after about 15 minutes, a separate workflow retries the current revision up to twice. Build and test failures require investigation.
+
+Local builds target the host architecture by default. Use `CAIRN_ARCH=arm64 ./build.command` to build for Apple Silicon on an Intel Mac. Releases always target Apple Silicon.
+
 The release workflow runs the test suite and `./build.command` for tags beginning with `v`. The script copies and checks every language catalog, generates the icon and verifies the signed bundle. The tag must match the app version. The workflow checks the Apple Silicon executable and ZIP before publishing. A nonempty `releases/v<version>.md` supplies the release description when present. Otherwise GitHub generates the notes.
 
 The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
