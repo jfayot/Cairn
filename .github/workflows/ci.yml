@@ -1,24 +1,23 @@
-name: Intel askpass diagnostic
+name: CI
 
 on:
   push:
-    branches: [diagnostic/intel-ssh-askpass-33]
+    branches: [main]
+    paths-ignore: ['**/*.md', '.vscode/**']
+  pull_request:
+    paths-ignore: ['**/*.md', '.vscode/**']
 
-permissions:
-  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  diagnose:
-    runs-on: macos-15-intel
-    timeout-minutes: 25
+  test:
+    runs-on: ${{ github.run_attempt == '1' && 'macos-15' || 'macos-15-intel' }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
 
-      - name: Verify the full suite on Intel
-        run: |
-          test "$(uname -m)" = x86_64
-          ./swift-local test
+      - name: Test
+        run: ./swift-local test
