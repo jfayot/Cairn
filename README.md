@@ -1,4 +1,4 @@
-# Cairn 0.9.0
+# Cairn 0.10.0
 
 [![CI](https://github.com/jfayot/Cairn/actions/workflows/ci.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/ci.yml)
 [![Release](https://github.com/jfayot/Cairn/actions/workflows/release.yml/badge.svg)](https://github.com/jfayot/Cairn/actions/workflows/release.yml)
@@ -23,7 +23,7 @@ Cairn is a dual-pane file manager for macOS 14 and later, built with SwiftUI and
 - **[Compare and sync folders](#comparing-and-syncing-folders)** in either direction or both. Add missing items and selectively update older local files with automatic backups.
 - **Inspect and edit files** with Quick Look, file metadata, a UTF-8 text editor and a text comparison tool.
 - **Work with ZIP archives** locally. Create archives, browse and filter their contents, or extract them into a new folder.
-- **[Connect to remote storage](#connections)** over SSH with the built-in SFTP client. You can also use mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
+- **[Connect to remote storage](#connections)** over SSH using keys, an agent or a password you can save in macOS Keychain. You can also use mounted volumes, SMB, AFP, WebDAV or optional rclone profiles for SFTP, FTP(S) and cloud storage.
 - **[Use the integrated terminal](#integrated-terminal)** in a resizable lower pane. Switch between your local shell and SSH sessions. Keep processes running while you browse.
 - **Use Git** from the active local folder. Review changes and diffs, stage or unstage files, commit, fetch, pull and push.
 - **Customize the interface** in Settings: English or French menus and tooltips, light, dark or system appearance, icon and row density, the default view for new panes, session restore or startup folders, and sidebar favorites — hide the preset folders you don’t use or remove saved ones. The window layout (panes, sidebar, inspector) is remembered between launches.
@@ -164,12 +164,25 @@ To disconnect a network share, click **⏏** beside its name in **Locations** or
 
 Cairn uses the OpenSSH client installed with macOS. The server must support SFTP v3. No extra software or filesystem mount is required.
 
-1. Set up a key or load it into your SSH agent. For a new host, connect once with `sftp` in Terminal and verify the host fingerprint with the administrator before accepting it. Cairn requires a trusted host key and disables password and passphrase prompts. If a key changes, verify the change with the administrator before updating your trusted hosts.
-2. Press ⌘K and choose an alias from `~/.ssh/config`, enter a URL or expand **SSH / SFTP connection details**. Use `sftp://lab` to open your remote home folder, `sftp://lab/` for the server root or `sftp://user@server.example.org:2222/opt/data` for a specific directory. OpenSSH applies settings such as `IdentityFile` and `ProxyJump`. You can also enter an alias from an included config file by hand.
+1. For a new host, connect once with `sftp` in Terminal and verify the host fingerprint with the administrator before accepting it. For a direct password connection, use the same host and port, for example `sftp -F none -P 2222 user@server.example.org`. Cairn requires a trusted host key for every login. Verify any change with the administrator before updating your trusted hosts.
+2. Press ⌘K and enter a URL without a password or expand **SSH / SFTP connection details**. Use `sftp://lab` to open your remote home folder, `sftp://lab/` for the server root or `sftp://user@server.example.org:2222/opt/data` for a specific directory. **SSH Key / Agent** is the default. It uses OpenSSH settings such as `IdentityFile` and `ProxyJump` without prompting. Choose an alias from `~/.ssh/config` or enter one from an included file by hand. For a direct connection, you can also choose **Password**.
 3. Choose **Test Connection** to check access to the folder. Select **Add this folder to Favorites** if desired, then **Connect**. The menu remembers the last ten successful addresses on this Mac. Choose **Clear Recent Connections** to remove them. Favorites and transfer history are managed separately.
 4. Open another folder in the opposite pane. Drag files or folders between panes or select them and press ⇧⌘C. **Activity** manages uploads, downloads and copies between SSH folders. Server-to-server copies stream through your Mac. You can keep browsing during a transfer.
 
 Browse in either pane or the folder tree, create folders, rename items or move them within the same connection. The inspector shows Unix permissions and numeric owner and group IDs when available. Quick Look downloads a temporary copy. For a shell, see [SSH terminals](#ssh-terminals). To disconnect, close the server’s SSH terminals and finish or remove its transfers and click **⏏** in **Locations**. Affected tabs return to Home.
+
+#### Password login and Keychain
+
+Choose **Password** for a server that accepts an account password directly. Supply a username and hostname or IP address. The default port is 22. This mode skips SSH configuration files, including aliases and jump hosts. It does not support keyboard-interactive prompts, multiple authentication factors or changing an expired password. Cairn keeps direct connections separate from key-based ones, even for the same address.
+
+Enter the password in the secure field. Leave **Remember password in Keychain** unchecked to use it only for this session. Browsing, transfers and SSH terminals share the login until you disconnect, close the last tab and terminal and finish queued transfers, or quit Cairn.
+
+- **Test Connection** checks the account and starting folder in a separate session. It never saves or replaces a password.
+- If you selected **Remember password in Keychain**, **Connect** saves the password on this Mac after verifying access to the folder. The entry belongs to the username, host and port, across all folders. If saving fails, the connection stays open. macOS may ask you to authorize Keychain access again after an app update.
+- To reconnect after disconnecting or relaunching, press ⌘K, select the address and choose **Use Saved Password** or enter a password. Restored tabs, favorites and transfer retries never read Keychain automatically. Reconnect before retrying an interrupted transfer.
+- To replace a saved password, enter the new one and select **Remember password in Keychain** before connecting. **Forget Saved Password** deletes the saved entry after confirmation. The current session stays open. Clearing recent connections leaves saved passwords intact.
+
+#### SFTP transfers
 
 Copies include hidden entries and empty directories. Use UTF-8 filenames and regular files or directories. A symbolic link or special file stops that copy. File timestamps are preserved when supported. Copies use temporary staging paths and refuse existing destinations. An interrupted copy may leave a hidden `.cairn-transfer-` item at the destination. Check [Activity](#managing-transfers) before retrying. To copy between a native SSH folder and an rclone profile, use a local folder in between.
 
@@ -194,7 +207,7 @@ brew install rclone
 rclone config
 ```
 
-Set up an SFTP, FTP(S), WebDAV, Google Drive, OneDrive or Dropbox profile. Press ⌘K and choose it. For an SFTP profile named `lab`, try `lab:/home/user`. Verify the host in `~/.ssh/known_hosts`. The profile must work without interactive prompts. S3 and NFS profiles are excluded. Cairn does not store server passwords.
+Set up an SFTP, FTP(S), WebDAV, Google Drive, OneDrive or Dropbox profile. Press ⌘K and choose it. For an SFTP profile named `lab`, try `lab:/home/user`. Verify the host in `~/.ssh/known_hosts`. The profile must work without interactive prompts. S3 and NFS profiles are excluded. rclone manages its own credentials.
 
 Open rclone profiles appear in **Locations** with a trailing colon, such as `lab:`. **Disconnect** returns all tabs using that profile to Home. The profile, credentials and favorites remain available for reconnecting. Finish active operations and complete or remove queued transfers for the location first.
 
@@ -216,6 +229,16 @@ The release workflow runs the test suite and `./build.command` for tags beginnin
 
 The standard suite runs a temporary OpenSSH SFTP subsystem over pipes to test transfers, atomic editing and permission changes. It needs no network listener, SSH credentials or changes to your configuration.
 
+The optional Keychain test creates, reads, replaces and removes a randomly named test password on this Mac. Run `CAIRN_TEST_KEYCHAIN=1 ./swift-local test --filter sshKeychainRoundTrip`.
+
+To test password login with the signed app, run `./build.command` first. The optional test uses Node.js and the `ssh2` package to start a loopback server with a disposable password and host key. It checks host verification, login failures, parallel SFTP sessions and an interactive terminal without modifying your SSH configuration.
+
+```sh
+fixture=$(mktemp -d)
+npm install --prefix "$fixture" --ignore-scripts --omit=optional ssh2@1.17.0
+NODE_PATH="$fixture/node_modules" CAIRN_SSH_TEST_NODE="$(command -v node)" ./swift-local test --filter sshLoginIntegration
+```
+
 Optional interface tests require a graphical macOS session. The snapshot test renders a window offscreen. The click tests briefly activate test windows and use temporary folders to check selection, grid context menus, inline renaming, tree navigation and dragging between panes. The drag test uses local files and simulated SSH entries with the transfer queue paused.
 
 ```sh
@@ -236,7 +259,8 @@ The optional Trash test moves one temporary file to the macOS Trash and restores
 The optional unmount test creates a temporary 16 MB disk image, mounts it, unmounts it through Cairn and detaches the image. Run it with `CAIRN_DISK_IMAGE=1 ./swift-local test --filter unmountTemporaryImage`.
 
 - `Storage.swift` handles paths, local files and system tools.
-- `Connections.swift` handles connection setup. `SSH.swift` manages OpenSSH processes, `SFTP.swift` implements the protocol and remote editing, `SSHPermissions.swift` handles Unix modes and `SFTPTransfer.swift` streams files and folders.
+- `Connections.swift` handles connection setup. `SSH.swift` manages OpenSSH processes. `SSHCredentials.swift` handles Keychain access and `SSHAskPass.swift` supplies passwords to OpenSSH.
+- `SFTP.swift` implements the protocol and remote editing, `SSHPermissions.swift` handles Unix modes and `SFTPTransfer.swift` streams files and folders.
 - `Git.swift` reads repository status and diffs and runs Git actions for `GitSheet.swift`.
 - `Browser.swift` manages panes and tabs. `FolderTree.swift` manages the sidebar tree.
 - `TransferManager.swift` schedules transfers and saves history. `TransferEngine.swift` performs the work and `TransferInspector.swift` provides Activity and Dock progress.

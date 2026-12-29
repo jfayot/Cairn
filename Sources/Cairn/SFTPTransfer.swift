@@ -36,7 +36,9 @@ enum SFTPTransfer {
                     connect: ((String) throws -> SFTPClient)? = nil) throws {
         func openSession(_ authority: String) throws -> SFTPClient {
             if let connect { return try connect(authority) }
-            return try SFTPClient(authority,control:control) { try Task.checkCancellation() }
+            return try SFTPClient(authority,password:SSHConnections.shared.password(for:authority),control:control) {
+                try Task.checkCancellation()
+            }
         }
         var item = item
         let source = item.source

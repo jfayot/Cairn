@@ -3,6 +3,13 @@ import QuickLook
 import Quartz
 
 @main
+enum CairnMain {
+    static func main() {
+        SSHAskPass.runIfRequested()
+        CairnApp.main()
+    }
+}
+
 struct CairnApp: App {
     @NSApplicationDelegateAdaptor(TransferAppDelegate.self) private var appDelegate
     @State private var app: Browser
@@ -239,8 +246,8 @@ struct MainView: View {
         }
         .onChange(of:undoManager,initial:true) { _,manager in app.undoManager = manager }
         .onDisappear { app.stopTerminals(); SSHConnections.shared.closeAll() }
-        .onChange(of:app.openRemotes) { old,new in
-            for remote in Set(old).subtracting(new) { SSHConnections.shared.disconnect(remote) }
+        .onChange(of:app.sessionRemotes) { old,new in
+            for remote in old.subtracting(new) { SSHConnections.shared.disconnect(remote) }
         }
         .toolbar { bar }
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))

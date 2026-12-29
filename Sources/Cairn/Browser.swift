@@ -345,6 +345,19 @@ enum Dialog: String, Identifiable {
     var openRemotes: [String] {
         Set((left.tabs + right.tabs).compactMap(\.place.remote) + sshTerminals.keys.compactMap(\.remote)).sorted()
     }
+    // A held or queued transfer may still need to launch its own ssh child
+    // after the last tab has gone away.
+    var sessionRemotes: Set<String> {
+        var result = Set(openRemotes)
+        func retain(_ item: Transfer) {
+            for place in [item.source,item.destination] {
+                if let remote = place.remote, remote.hasPrefix(SSHAddress.directPrefix) { result.insert(remote) }
+            }
+        }
+        if let item = transfers.running { retain(item) }
+        for item in transfers.pending { retain(item) }
+        return result
+    }
     var busy: Bool { transfers.hasWork || tasks > 0 || unmounting != nil }
     enum QuitState { case busy, editing, transfers, ready }
     var quitState: QuitState {

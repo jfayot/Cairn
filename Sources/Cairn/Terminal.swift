@@ -51,6 +51,7 @@ enum TerminalFollow: Hashable {
     private(set) var exited = false
     private(set) var status = ShellIntegration.Status.starting
     private var integration: ShellIntegration?
+    private var askpass: SSHAskPass?
     private var timeout: Task<Void,Never>?
 
     init(defaults: UserDefaults = .standard) {
@@ -83,14 +84,20 @@ enum TerminalFollow: Hashable {
         let address = try SSHAddress(endpoint)
         guard address.authority == endpoint else { throw Problem(tr("ssh.invalid")) }
         let args = try address.terminalArguments(in:folder.path)
-        var env = ProcessInfo.processInfo.environment
-        env["SSH_ASKPASS_REQUIRE"] = "never"
+        let channel = try SSHAskPass.prepare(address,password:SSHConnections.shared.password(for:endpoint))
+        launchSSH(args,channel:channel)
+    }
+
+    func launchSSH(_ args: [String], channel: SSHAskPass?) {
+        var env = SSHAskPass.environment(channel)
         env["TERM"] = "xterm-256color"
         env["TERM_PROGRAM"] = "Cairn"
         env["COLORTERM"] = "truecolor"
         let terminal = makeTerminal()
+        askpass = channel
         terminal.startProcess(executable:"/usr/bin/ssh",args:args,
                               environment:env.map { "\($0.key)=\($0.value)" },currentDirectory:home.path)
+        channel?.start(sshPID:terminal.process.shellPid)
     }
 
     func start(in app: Browser, environment: [String:String] = ProcessInfo.processInfo.environment) {
@@ -129,6 +136,7 @@ enum TerminalFollow: Hashable {
 
     func stop() {
         timeout?.cancel()
+        askpass = nil
         integration = nil
         view?.processDelegate = nil
         if let process = view?.process, process.running {
@@ -147,6 +155,7 @@ enum TerminalFollow: Hashable {
     func processTerminated(source:TerminalView,exitCode:Int32?) {
         guard source === view else { return }
         exited = true
+        askpass = nil
         timeout?.cancel()
         integration = nil
     }

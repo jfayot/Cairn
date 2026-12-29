@@ -487,7 +487,30 @@
 "ssh.default" = "Selon la configuration SSH";
 "ssh.directory" = "Dossier initial";
 "ssh.home" = "Dossier personnel distant";
-"ssh.auth" = "Cairn utilise vos clés OpenSSH ou votre agent SSH. Pour un nouvel hôte, vérifiez son empreinte et connectez-vous une première fois dans Terminal. Les demandes de mot de passe sont désactivées.";
+"ssh.authentication" = "Authentification";
+"ssh.key" = "Clé SSH / Agent";
+"ssh.auth" = "Cairn utilise votre configuration OpenSSH, vos clés et votre agent sans demander de mot de passe. Vérifiez d’abord l’empreinte des nouveaux hôtes dans Terminal.";
+"ssh.directHost" = "Hôte";
+"ssh.password" = "Mot de passe";
+"ssh.passwordHelp" = "Indiquez un nom d’utilisateur et un hôte direct. Le port par défaut est 22. Les alias SSH et les hôtes de rebond nécessitent une clé. Vérifiez d’abord l’hôte dans Terminal.";
+"ssh.remember" = "Enregistrer le mot de passe dans le trousseau";
+"ssh.useSaved" = "Utiliser le mot de passe enregistré";
+"ssh.forget" = "Oublier le mot de passe";
+"ssh.forgetMessage" = "Supprimer le mot de passe de {name} du trousseau de ce Mac ? La connexion en cours restera ouverte.";
+"ssh.forgotten" = "Mot de passe enregistré supprimé.";
+"ssh.userRequired" = "Indiquez un nom d’utilisateur pour vous connecter par mot de passe.";
+"ssh.passwordInvalid" = "Saisissez un mot de passe de 1 à 1 023 octets UTF-8, sans saut de ligne ni caractère nul.";
+"ssh.noPassword" = "Aucun mot de passe enregistré pour ce compte. Décochez Utiliser le mot de passe enregistré et saisissez-en un.";
+"ssh.keychainDenied" = "Accès au trousseau refusé ou annulé.";
+"ssh.keychainLocked" = "Le trousseau est verrouillé ou indisponible. Déverrouillez-le et réessayez.";
+"ssh.keychainError" = "Le trousseau a renvoyé l’erreur {code}.";
+"ssh.notSaved" = "Connexion établie, mais le mot de passe n’a pas pu être enregistré.";
+"ssh.reconnect" = "Reconnectez-vous à {name} avec ⌘K et choisissez Mot de passe avant de réessayer.";
+"ssh.handoff" = "Cairn n’a pas pu transmettre le mot de passe à OpenSSH de manière sécurisée. Reconnectez-vous avec ⌘K.";
+"ssh.hostKey" = "La clé de l’hôte SSH est inconnue ou a changé. Vérifiez son empreinte dans Terminal auprès de l’administrateur avant de vous reconnecter.";
+"ssh.passwordDenied" = "Le serveur a refusé la connexion. Vérifiez le nom d’utilisateur et le mot de passe. Le mot de passe éventuellement enregistré reste inchangé.";
+"ssh.passwordUnsupported" = "Le serveur n’a pas accepté l’authentification par mot de passe seul. Vérifiez sa configuration ou utilisez une clé SSH.";
+"ssh.directClosed" = "Connexion SSH fermée. Vérifiez l’hôte, le port et le service SFTP.";
 "ssh.favorite" = "Ajouter ce dossier aux favoris";
 "ssh.test" = "Tester la connexion";
 "ssh.ready" = "Connexion SFTP établie · {path}";
@@ -497,7 +520,8 @@
 "ssh.download" = "Télécharger dans l’autre volet";
 "ssh.upload" = "Envoyer vers l’autre volet";
 "guide.ssh" = "SFTP via SSH";
-"guide.sshText" = "Appuyez sur ⌘K puis saisissez sftp://utilisateur@hôte:2222/chemin ou choisissez un alias OpenSSH dans le menu. Sans chemin, vous ouvrez votre dossier personnel distant. Une barre oblique indique la racine du serveur. Cairn utilise les hôtes approuvés et les clés OpenSSH. Vérifiez tout nouvel hôte dans Terminal. Tester la connexion vérifie le dossier sans ouvrir d’onglet.";
+"guide.sshText" = "Vérifiez les nouveaux hôtes dans Terminal. Appuyez sur ⌘K puis saisissez sftp://utilisateur@hôte:2222/chemin ou choisissez un alias OpenSSH pour une connexion par clé. Sans chemin, vous ouvrez votre dossier personnel distant. Une barre oblique indique la racine. Tester la connexion vérifie l’accès sans enregistrer d’identifiants ni ouvrir d’onglet.";
+"guide.sshPassword" = "Pour un hôte direct, choisissez Mot de passe et saisissez celui du compte. Cochez Enregistrer le mot de passe dans le trousseau pour le conserver ou le remplacer sur ce Mac après connexion. La navigation, les transferts et les terminaux partagent les identifiants jusqu’à la déconnexion. Pour vous reconnecter, appuyez sur ⌘K et cochez Utiliser le mot de passe enregistré. Oublier le mot de passe le supprime du trousseau.";
 "guide.sshTransfers" = "Glissez les fichiers entre les volets ou appuyez sur ⇧⌘C. Activité affiche la progression et permet de réessayer. Les déplacements restent sur la même connexion. Les liens et fichiers spéciaux sont exclus. Terminez les transferts et fermez les terminaux du serveur avant de le déconnecter avec ⏏.";
 
 /* SSH sessions, editing and permissions */
