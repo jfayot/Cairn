@@ -43,8 +43,12 @@ import Testing
     #expect(try SSHAskPass.prepare(key,password:password) == nil)
     #expect(SSHAskPass.environment(nil)["SSH_ASKPASS_REQUIRE"] == "never")
     #expect(throws:Problem.self) { try SSHAskPass.prepare(direct,password:nil) }
-    let channel = try #require(try SSHAskPass.prepare(direct,password:password))
+    // SwiftPM's test host can be unsigned on Intel. This test only prepares
+    // and cancels the channel, so a signed system executable suffices.
+    let helper = URL(fileURLWithPath:"/usr/bin/true")
+    let channel = try #require(try SSHAskPass.prepare(direct,password:password,helper:helper))
     let env = SSHAskPass.environment(channel)
+    #expect(env["SSH_ASKPASS"] == helper.path)
     #expect(env["SSH_ASKPASS_REQUIRE"] == "force")
     #expect(!env.values.contains { $0.contains(secret) })
     #expect(!direct.arguments.contains { $0.contains(secret) })
