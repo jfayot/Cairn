@@ -487,7 +487,30 @@
 "ssh.default" = "Use SSH settings";
 "ssh.directory" = "Start in";
 "ssh.home" = "Remote home folder";
-"ssh.auth" = "Cairn uses your OpenSSH keys or agent. For a new host, verify its fingerprint and connect once in Terminal before continuing. Password prompts are disabled.";
+"ssh.authentication" = "Authentication";
+"ssh.key" = "SSH Key / Agent";
+"ssh.auth" = "Cairn uses your OpenSSH configuration, keys and agent without prompting. Verify new host fingerprints in Terminal first.";
+"ssh.directHost" = "Host";
+"ssh.password" = "Password";
+"ssh.passwordHelp" = "Enter a username and a direct host. Port 22 is the default. SSH aliases and jump hosts require key login. Verify the host in Terminal first.";
+"ssh.remember" = "Remember password in Keychain";
+"ssh.useSaved" = "Use Saved Password";
+"ssh.forget" = "Forget Saved Password";
+"ssh.forgetMessage" = "Remove the password for {name} from this Mac’s Keychain? Your current connection will remain open.";
+"ssh.forgotten" = "Saved password removed.";
+"ssh.userRequired" = "Enter a username for password authentication.";
+"ssh.passwordInvalid" = "Enter a password of 1–1023 UTF-8 bytes without line breaks or null characters.";
+"ssh.noPassword" = "No saved password for this account. Turn off Use Saved Password and enter one.";
+"ssh.keychainDenied" = "Keychain access was denied or cancelled.";
+"ssh.keychainLocked" = "Keychain is locked or unavailable. Unlock it and try again.";
+"ssh.keychainError" = "Keychain returned error {code}.";
+"ssh.notSaved" = "Connected, but the password could not be saved.";
+"ssh.reconnect" = "Reconnect to {name} with ⌘K and choose Password before retrying.";
+"ssh.handoff" = "Cairn could not securely provide the password to OpenSSH. Reconnect with ⌘K.";
+"ssh.hostKey" = "The SSH host key is unknown or has changed. Verify its fingerprint with the administrator in Terminal before reconnecting.";
+"ssh.passwordDenied" = "The server rejected the login. Check the username and password. Any saved password is unchanged.";
+"ssh.passwordUnsupported" = "This server did not accept password authentication alone. Check the server settings or use an SSH key.";
+"ssh.directClosed" = "The SSH connection closed. Check the host, port and SFTP service.";
 "ssh.favorite" = "Add this folder to Favorites";
 "ssh.test" = "Test Connection";
 "ssh.ready" = "SFTP connected · {path}";
@@ -497,7 +520,8 @@
 "ssh.download" = "Download to Other Pane";
 "ssh.upload" = "Upload to Other Pane";
 "guide.ssh" = "SFTP over SSH";
-"guide.sshText" = "Press ⌘K and enter sftp://user@host:2222/path or choose an OpenSSH alias from the menu. Omit the path to open your remote home. Use a slash for the server root. Cairn uses trusted hosts and keys from OpenSSH. Verify new hosts in Terminal first. Test Connection checks the folder without opening a tab.";
+"guide.sshText" = "Verify new hosts in Terminal first. Press ⌘K and enter sftp://user@host:2222/path or choose an OpenSSH alias for key login. Omit the path for your remote home or use a slash for the server root. Test Connection checks access without saving credentials or opening a tab.";
+"guide.sshPassword" = "For a direct host, choose Password and enter your account password. Select Remember password in Keychain to save or replace it on this Mac after connecting. Browsing, transfers and terminals share the login until disconnect. Reconnect with ⌘K and choose Use Saved Password. Forget Saved Password removes it from Keychain.";
 "guide.sshTransfers" = "Drag files between panes or press ⇧⌘C. Activity shows progress and retries. Moves stay on the same connection. Links and special files cannot be copied. Finish transfers and close that server’s terminals before disconnecting with ⏏.";
 
 /* SSH sessions, editing and permissions */

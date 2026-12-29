@@ -82,10 +82,13 @@ final class SFTPClient {
     var supportsAtomicSave: Bool { extensionsV1.contains("posix-rename@openssh.com") }
     var live: Bool { transport.live }
 
-    convenience init(_ authority: String, control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
+    convenience init(_ authority: String, password: SSHPassword? = nil, control: TransferControl? = nil,
+                     interrupt: @escaping () throws -> Void) throws {
         let address = try SSHAddress(authority)
         guard address.authority == authority else { throw Problem(tr("ssh.invalid")) }
-        try self.init(transport:SSHTransport(executable:"/usr/bin/ssh",arguments:address.arguments,control:control,interrupt:interrupt))
+        let askpass = try SSHAskPass.prepare(address,password:password)
+        try self.init(transport:SSHTransport(executable:"/usr/bin/ssh",arguments:address.arguments,
+                                              control:control,askpass:askpass,interrupt:interrupt))
     }
 
     init(transport: SSHTransport) throws {
@@ -93,6 +96,7 @@ final class SFTPClient {
         try transport.send(field(Data([1]) + uint(3)))
         var reply = try packet()
         guard try reply.byte() == 2, try reply.int() == 3 else { throw SFTPError.malformed }
+        try transport.checkLogin()
         while !reply.atEnd {
             let name = try reply.string()
             if try reply.bytes() == Data("1".utf8) { extensionsV1.insert(name) }

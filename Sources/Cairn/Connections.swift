@@ -14,11 +14,26 @@ struct Connections: View {
     @State private var user = ""
     @State private var port = ""
     @State private var directory = ""
+    @State private var authentication = SSHAddress.Authentication.key
+    @State private var password = ""
+    @State private var remember = false
+    @State private var useSaved = false
+    @State private var forgetting: String?
+    @State private var saveWarning: String?
     @FocusState private var focused: Bool
 
     private var ssh: Bool {
         let lower = address.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
-        return lower.hasPrefix("sftp://") || lower.hasPrefix("ssh://")
+        return lower.hasPrefix("sftp://") || lower.hasPrefix("ssh://") || lower.hasPrefix(SSHAddress.directPrefix)
+    }
+
+    private var account: String? {
+        guard authentication == .password else { return nil }
+        return try? SSHAddress(address,authentication:.password).account
+    }
+
+    private var missingPassword: Bool {
+        ssh && authentication == .password && !useSaved && password.isEmpty
     }
 
     var body: some View {
@@ -28,11 +43,18 @@ struct Connections: View {
                 HStack {
                     TextField(tr("hint.server"),text:$address).focused($focused)
                         .accessibilityLabel(tr("ssh.address"))
-                        .onChange(of:address) { error = ""; tested = ""; if focused { details = false } }
+                        .onChange(of:address) {
+                            error = ""; tested = ""
+                            if focused { details = false }
+                            if address.hasPrefix(SSHAddress.directPrefix) { choose(address) }
+                            else if !ssh && !details { authentication = .key }
+                        }
                     Menu {
                         if !app.recentSSH.isEmpty {
                             Section(tr("ssh.recent")) {
-                                ForEach(app.recentSSH,id:\.self) { value in Button(value) { choose(value) } }
+                                ForEach(app.recentSSH,id:\.self) { value in
+                                    Button(label(value)) { choose(value) }
+                                }
                                 Button(tr("ssh.clear")) { app.recentSSH = [] }
                             }
                         }
@@ -53,14 +75,14 @@ struct Connections: View {
                 DisclosureGroup(tr("ssh.details"),isExpanded:$details) {
                     Grid(alignment:.leading,horizontalSpacing:12,verticalSpacing:9) {
                         GridRow {
-                            Text(tr("ssh.host"))
+                            Text(authentication == .key ? tr("ssh.host") : tr("ssh.directHost"))
                             TextField("server.example.org",text:$host)
                             Text(tr("ssh.port"))
                             TextField("22",text:$port).frame(width:68)
                         }
                         GridRow {
                             Text(tr("ssh.user"))
-                            TextField(tr("ssh.default"),text:$user).gridCellColumns(3)
+                            TextField(authentication == .key ? tr("ssh.default") : tr("ssh.user"),text:$user).gridCellColumns(3)
                         }
                         GridRow {
                             Text(tr("ssh.directory"))
@@ -71,7 +93,13 @@ struct Connections: View {
                 .onChange(of:details) { _,open in if open { focused = false; fillFields() } }
                 .onChange(of:[host,user,port,directory]) { _,_ in if details { rebuild() } }
                 if ssh || details {
-                    Text(tr("ssh.auth")).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
+                    Picker(tr("ssh.authentication"),selection:$authentication) {
+                        Text(tr("ssh.key")).tag(SSHAddress.Authentication.key)
+                        Text(tr("ssh.password")).tag(SSHAddress.Authentication.password)
+                    }.pickerStyle(.segmented)
+                    .onChange(of:authentication) { clearCredentials() }
+                    if authentication == .password { passwordControls }
+                    else { Text(tr("ssh.auth")).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary) }
                     Toggle(tr("ssh.favorite"),isOn:$favorite)
                 } else {
                     Text(tr("connect.mount")).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
@@ -88,19 +116,37 @@ struct Connections: View {
             Divider()
             HStack {
                 if ssh || details {
-                    Button(tr("ssh.test")) { submit(test:true) }.disabled(!ssh || probing != nil)
+                    Button(tr("ssh.test")) { submit(test:true) }.disabled(!ssh || probing != nil || missingPassword)
                 }
                 if probing != nil { ProgressView().controlSize(.small) }
                 Spacer()
                 Button(tr("action.cancel")) { probing?.cancel(); app.dialog = nil }.keyboardShortcut(.cancelAction)
                 Button(tr("toolbar.connect")) { submit(test:false) }
                     .keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                    .disabled(address.isEmpty || probing != nil)
+                    .disabled(address.isEmpty || probing != nil || missingPassword)
             }
         }
         .padding(22).frame(width:535).textFieldStyle(.roundedBorder)
-        .onAppear { focused = true }
-        .onDisappear { probing?.cancel() }
+        .onAppear {
+            let current = app.active.current
+            if let remote = current.remote, remote.hasPrefix(SSHAddress.directPrefix),
+               SSHConnections.shared.password(for:remote) == nil {
+                var parts = URLComponents()
+                parts.path = current.path
+                choose(remote + parts.percentEncodedPath)
+            }
+            focused = true
+        }
+        .onChange(of:account) { clearCredentials() }
+        .onDisappear { probing?.cancel(); password = "" }
+        .alert(tr("ssh.notSaved"),isPresented:Binding(get:{ saveWarning != nil },set:{ if !$0 { saveWarning = nil } })) {
+            Button(tr("action.ok")) { app.dialog = nil }
+        } message: { Text(saveWarning ?? "") }
+        .confirmationDialog(tr("ssh.forget"),isPresented:Binding(get:{ forgetting != nil },set:{ if !$0 { forgetting = nil } }),
+                            titleVisibility:.visible,presenting:forgetting) { account in
+            Button(tr("ssh.forget"),role:.destructive) { forget(account) }
+            Button(tr("action.cancel"),role:.cancel) {}
+        } message: { account in Text(tr("ssh.forgetMessage",["name":account])) }
         .task {
             aliases = await Task.detached {
                 let url = home.appendingPathComponent(".ssh/config")
@@ -110,9 +156,53 @@ struct Connections: View {
         .task { profiles = await Task.detached { (try? Tool.remotes()) ?? [] }.value }
     }
 
+    @ViewBuilder private var passwordControls: some View {
+        Text(tr("ssh.passwordHelp")).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
+        if !useSaved {
+            SecureField(tr("ssh.password"),text:$password)
+                .onChange(of:password) { error = ""; tested = "" }
+            Toggle(tr("ssh.remember"),isOn:$remember)
+        }
+        HStack {
+            Toggle(tr("ssh.useSaved"),isOn:Binding(get:{ useSaved },set:{ value in
+                clearCredentials()
+                useSaved = value
+            }))
+            Spacer()
+            Button(tr("ssh.forget")) { forgetting = account }.controlSize(.small)
+        }.disabled(account == nil)
+    }
+
+    private func clearCredentials() {
+        password = ""; remember = false; useSaved = false
+        error = ""; tested = ""
+    }
+
+    private func forget(_ account: String) {
+        clearCredentials()
+        probing = Task {
+            defer { probing = nil }
+            do {
+                try await Tool.browse { try SSHKeychain().forget(account) }
+                guard !Task.isCancelled else { return }
+                tested = tr("ssh.forgotten")
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func label(_ value: String) -> String {
+        guard value.hasPrefix(SSHAddress.directPrefix) else { return value }
+        return "sftp://" + value.dropFirst(SSHAddress.directPrefix.count) + " · " + tr("ssh.password")
+    }
+
     private func choose(_ value: String) {
         details = false
-        address = value
+        let direct = value.hasPrefix(SSHAddress.directPrefix)
+        authentication = direct ? .password : .key
+        address = direct ? "sftp://" + value.dropFirst(SSHAddress.directPrefix.count) : value
         focused = true
     }
 
@@ -142,20 +232,40 @@ struct Connections: View {
         tested = ""
         if ssh {
             do {
-                let target = try SSHAddress(value)
+                let target = try SSHAddress(value,authentication:authentication)
+                let login: SSHLogin?
+                if target.authentication == .password {
+                    login = useSaved ? .saved : .entered(try SSHPassword(Data(password.utf8)),remember:remember)
+                } else { login = nil }
                 probing = Task {
                     defer { probing = nil }
                     do {
-                        let place = try await Tool.browse {
-                            let pool = test ? SSHConnections() : SSHConnections.shared
-                            return try pool.resolve(target)
+                        let place: Place
+                        var warning: String?
+                        if let login {
+                            let result = try await Tool.browse {
+                                try SSHConnections.authenticate(target,login:login,test:test)
+                            }
+                            try Task.checkCancellation()
+                            place = result.place
+                            if !test { SSHConnections.shared.install(result) }
+                            warning = result.warning
+                        } else {
+                            place = try await Tool.browse {
+                                let pool = test ? SSHConnections() : SSHConnections.shared
+                                return try pool.resolve(target)
+                            }
                         }
                         guard !Task.isCancelled else { return }
-                        if test { tested = tr("ssh.ready",["path":place.id]); return }
+                        if test { tested = tr("ssh.ready",["path":label(place.id)]); return }
                         app.rememberSSH(target)
                         if favorite && !app.favorites.contains(place) { app.bookmark(place) }
                         pane.go(place)
-                        app.dialog = nil
+                        if login != nil, app.other.current.remote == target.authority { app.other.refresh() }
+                        if let warning {
+                            password = ""
+                            saveWarning = warning
+                        } else { app.dialog = nil }
                     } catch {
                         guard !Task.isCancelled else { return }
                         self.error = error.localizedDescription

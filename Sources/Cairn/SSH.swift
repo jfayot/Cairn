@@ -4,14 +4,23 @@ import Darwin
 // The authority is also the persistent endpoint ID. No secrets or ssh command
 // lines are stored in tabs, bookmarks or transfer history.
 struct SSHAddress: Equatable, Sendable {
+    enum Authentication: Sendable { case key, password }
+    // Keep direct destinations separate from SSH config aliases, including
+    // after restoring a tab, favorite or interrupted transfer.
+    static let directPrefix = "sftp+password://"
+    let authentication: Authentication
     let host: String
     let user: String?
     let port: Int?
     let path: String?
 
-    var authority: String {
+    var account: String {
         let address = host.contains(":") ? "[\(host)]" : host
-        return "sftp://" + (user.map { $0 + "@" } ?? "") + address + (port.map { ":\($0)" } ?? "")
+        return (user.map { $0 + "@" } ?? "") + address + (port.map { ":\($0)" } ?? "")
+    }
+
+    var authority: String {
+        (authentication == .password ? Self.directPrefix : "sftp://") + account
     }
 
     var urlString: String {
@@ -20,29 +29,40 @@ struct SSHAddress: Equatable, Sendable {
         return authority + parts.percentEncodedPath
     }
 
-    init(_ input: String) throws {
+    init(_ input: String, authentication: Authentication = .key) throws {
         let value = input.trimmingCharacters(in:.whitespacesAndNewlines)
         let invalid = Problem(tr("ssh.invalid"))
-        guard let parts = URLComponents(string:value), ["sftp","ssh"].contains(parts.scheme?.lowercased() ?? ""),
+        let direct = value.hasPrefix(Self.directPrefix) || authentication == .password
+        guard let parts = URLComponents(string:value),
+              value.hasPrefix(Self.directPrefix) || ["sftp","ssh"].contains(parts.scheme?.lowercased() ?? ""),
               parts.password == nil, parts.query == nil, parts.fragment == nil,
               var host = parts.host, !host.isEmpty else { throw invalid }
         if host.hasPrefix("[") && host.hasSuffix("]") { host = String(host.dropFirst().dropLast()) }
-        if host.contains(":") {
-            var ip = in6_addr()
-            guard inet_pton(AF_INET6,host,&ip) == 1 else { throw invalid }
-        } else if !Self.valid(host) { throw invalid }
+        let literal = host.contains(":") ? "[\(host)]" : host
         if let user = parts.user, !Self.valid(user) { throw invalid }
         if let port = parts.port, !(1...65535).contains(port) { throw invalid }
         let path = parts.path
         guard !path.contains("\0"), path.isEmpty || path.hasPrefix("/") else { throw invalid }
-        self.host = host
-        user = parts.user
-        port = parts.port
-        self.path = path.isEmpty ? nil : path
         // Reject malformed authorities that URLComponents silently normalizes
         // (including an empty port or a percent-encoded argument).
+        let original = (parts.user.map { $0 + "@" } ?? "") + literal + (parts.port.map { ":\($0)" } ?? "")
         guard let prefix = value.range(of:"://"),
-              String(value[prefix.upperBound...].prefix(while:{ $0 != "/" })) == String(authority.dropFirst(7)) else { throw invalid }
+              String(value[prefix.upperBound...].prefix(while:{ $0 != "/" })) == original else { throw invalid }
+        if host.contains(":") {
+            var ip = in6_addr()
+            guard inet_pton(AF_INET6,host,&ip) == 1 else { throw invalid }
+            if direct {
+                var name = [CChar](repeating:0,count:Int(INET6_ADDRSTRLEN))
+                guard inet_ntop(AF_INET6,&ip,&name,socklen_t(name.count)) != nil else { throw invalid }
+                host = String(cString:name)
+            }
+        } else if !Self.valid(host) { throw invalid }
+        if direct && parts.user == nil { throw Problem(tr("ssh.userRequired")) }
+        self.authentication = direct ? .password : .key
+        self.host = direct ? host.lowercased() : host
+        user = parts.user
+        port = direct ? (parts.port ?? 22) : parts.port
+        self.path = path.isEmpty ? nil : path
     }
 
     private static func valid(_ name: String) -> Bool {
@@ -64,7 +84,11 @@ struct SSHAddress: Equatable, Sendable {
     }
 
     private var connectionArguments: [String] {
-        var args = ["-oBatchMode=yes","-oStrictHostKeyChecking=yes","-oConnectTimeout=12",
+        var args = authentication == .key ? ["-oBatchMode=yes"] :
+            ["-F","none","-oBatchMode=no","-oPreferredAuthentications=password",
+             "-oPasswordAuthentication=yes","-oNumberOfPasswordPrompts=1",
+             "-oPubkeyAuthentication=no","-oKbdInteractiveAuthentication=no","-oUpdateHostKeys=no"]
+        args += ["-oStrictHostKeyChecking=yes","-oConnectTimeout=12",
                     "-oServerAliveInterval=15","-oServerAliveCountMax=2","-oClearAllForwardings=yes",
                     "-oForwardAgent=no","-oForwardX11=no","-oPermitLocalCommand=no",
                     "-oControlMaster=no","-oControlPath=none","-oRemoteCommand=none"]
@@ -86,9 +110,12 @@ struct SSHAddress: Equatable, Sendable {
 }
 
 extension Place {
-    var isSSH: Bool { remote?.hasPrefix("sftp://") == true }
+    var isSSH: Bool { remote?.hasPrefix("sftp://") == true || remote?.hasPrefix(SSHAddress.directPrefix) == true }
     var serverName: String {
         guard let remote else { return "Macintosh HD" }
+        if remote.hasPrefix(SSHAddress.directPrefix) {
+            return String(remote.dropFirst(SSHAddress.directPrefix.count)) + " · " + tr("ssh.password")
+        }
         return isSSH ? String(remote.dropFirst(7)) : remote
     }
 }
@@ -100,13 +127,16 @@ final class SSHTransport {
     private let input = Pipe()
     private let output = Pipe()
     private let log: FileHandle
+    private let askpass: SSHAskPass?
     private let control: TransferControl?
     private let interrupt: () throws -> Void
     private var interrupted = false
     var live: Bool { !interrupted && child.isRunning }
 
-    init(executable: String, arguments: [String], control: TransferControl? = nil, interrupt: @escaping () throws -> Void) throws {
+    init(executable: String, arguments: [String], control: TransferControl? = nil,
+         askpass: SSHAskPass? = nil, interrupt: @escaping () throws -> Void) throws {
         self.control = control
+        self.askpass = askpass
         self.interrupt = interrupt
         let url = fm.temporaryDirectory.appendingPathComponent("cairn-ssh-" + UUID().uuidString)
         let fd = open(url.path,O_CREAT | O_EXCL | O_RDWR,0o600)
@@ -118,11 +148,10 @@ final class SSHTransport {
         child.standardInput = input
         child.standardOutput = output
         child.standardError = log
-        var env = ProcessInfo.processInfo.environment
-        env["SSH_ASKPASS_REQUIRE"] = "never"
-        child.environment = env
+        child.environment = SSHAskPass.environment(askpass)
         try interrupt()
         try child.run()
+        askpass?.start(sshPID:child.processIdentifier)
         let writer = input.fileHandleForWriting.fileDescriptor
         guard fcntl(writer,F_SETNOSIGPIPE,1) != -1,
               fcntl(writer,F_SETFL,O_NONBLOCK) != -1 else {
@@ -132,14 +161,30 @@ final class SSHTransport {
     }
 
     deinit {
+        askpass?.cancel()
         try? input.fileHandleForWriting.close()
         if child.isRunning { child.terminate() }
+    }
+
+    func checkLogin() throws {
+        // A server accepting "none" has not checked the supplied password.
+        if let askpass, !askpass.delivered { throw Problem(tr("ssh.passwordUnsupported")) }
     }
 
     private func failure() -> Problem {
         var bytes = [UInt8](repeating:0,count:2048)
         let count = pread(log.fileDescriptor,&bytes,bytes.count,0)
         let message = String(decoding:bytes.prefix(max(0,count)),as:UTF8.self).trimmingCharacters(in:.whitespacesAndNewlines)
+        if let askpass {
+            if message.contains("Host key verification failed") || message.contains("HOST IDENTIFICATION HAS CHANGED") {
+                return Problem(tr("ssh.hostKey"))
+            }
+            if message.contains("Permission denied") {
+                if askpass.delivered { return Problem(tr("ssh.passwordDenied")) }
+                return Problem(message.contains("password") ? tr("ssh.handoff") : tr("ssh.passwordUnsupported"))
+            }
+            return Problem(tr("ssh.directClosed"))
+        }
         return Problem(message.isEmpty ? tr("ssh.closed") : message)
     }
 
@@ -207,7 +252,9 @@ final class SSHTransport {
 // a separate process, so a held transfer cannot block tabs or the sidebar.
 final class SSHConnections: @unchecked Sendable {
     static let shared = SSHConnections()
-    private final class Slot {
+    fileprivate final class Slot {
+        let password: SSHPassword?
+        init(password: SSHPassword? = nil) { self.password = password }
         let lock = NSLock()
         var session: SFTPClient?
         let state = NSLock()
@@ -217,9 +264,19 @@ final class SSHConnections: @unchecked Sendable {
             try Task.checkCancellation()
             if state.withLock({ stopped }) { throw CancellationError() }
         }
+        func open(_ remote: String) throws -> SFTPClient {
+            try SFTPClient(remote,password:password) { [weak self] in
+                guard let self else { throw CancellationError() }
+                try self.check()
+            }
+        }
     }
     private let lock = NSLock()
     private var slots = [String:Slot]()
+
+    func password(for remote: String) -> SSHPassword? {
+        lock.withLock { slots[remote]?.password }
+    }
 
     func disconnect(_ remote: String) {
         lock.withLock { slots.removeValue(forKey:remote) }?.close()
@@ -243,13 +300,13 @@ final class SSHConnections: @unchecked Sendable {
         }
         defer { slot.lock.unlock() }
         try slot.check()
-        let cached = slot.session?.live == true
+        var reused = false
         func execute() throws -> T {
-            if let session = slot.session, session.live { return try body(session) }
-            let session = try SFTPClient(remote) { [weak slot] in
-                guard let slot else { throw CancellationError() }
-                try slot.check()
+            if let session = slot.session, session.live {
+                reused = true
+                return try body(session)
             }
+            let session = try slot.open(remote)
             slot.session = session
             return try body(session)
         }
@@ -258,7 +315,7 @@ final class SSHConnections: @unchecked Sendable {
             // Discard the stream after an incomplete request. Only retry a
             // stale read, never a write whose result may have been lost.
             slot.session = nil
-            guard cached, readOnly, !(error is SFTPError), !(error is CancellationError) else { throw error }
+            guard reused, readOnly, !(error is SFTPError), !(error is CancellationError) else { throw error }
             try slot.check()
             do { return try execute() }
             catch { slot.session = nil; throw error }
@@ -266,12 +323,53 @@ final class SSHConnections: @unchecked Sendable {
     }
 
     func resolve(_ address: SSHAddress) throws -> Place {
-        try use(address.authority) { session in
-            let path = try session.realPath(address.path ?? ".")
-            let place = Place(path,on:address.authority)
-            guard try session.stat(path)?.directory == true else { throw Problem(tr("ssh.folder")) }
-            try session.checkFolder(path)
-            return place
+        try use(address.authority) { try Self.folder(address,session:$0) }
+    }
+
+    private static func folder(_ address: SSHAddress, session: SFTPClient) throws -> Place {
+        let path = try session.realPath(address.path ?? ".")
+        let place = Place(path,on:address.authority)
+        guard try session.stat(path)?.directory == true else { throw Problem(tr("ssh.folder")) }
+        try session.checkFolder(path)
+        return place
+    }
+
+    // Validate on a fresh stream even if this account is already open. Only
+    // Connect publishes that stream, after the caller has checked cancellation.
+    struct LoginResult: @unchecked Sendable {
+        let place: Place
+        let warning: String?
+        fileprivate let slot: Slot?
+    }
+
+    static func authenticate(_ address: SSHAddress, login: SSHLogin, test: Bool,
+                             store: any SSHCredentialStore = SSHKeychain(),
+                             open: ((String,SSHPassword) throws -> SFTPClient)? = nil) throws -> LoginResult {
+        guard address.authentication == .password else { throw Problem(tr("ssh.invalid")) }
+        try Task.checkCancellation()
+        let password: SSHPassword
+        switch login {
+        case .entered(let value,_): password = value
+        case .saved: password = try store.read(address.account)
         }
+        try Task.checkCancellation()
+        let slot = Slot(password:password)
+        let session = try open?(address.authority,password) ?? slot.open(address.authority)
+        let place = try folder(address,session:session)
+        try Task.checkCancellation()
+        if test { return LoginResult(place:place,warning:nil,slot:nil) }
+        slot.session = session
+        var warning: String?
+        if case .entered(_,true) = login {
+            do { try store.save(password,for:address.account) }
+            catch { warning = error.localizedDescription }
+        }
+        return LoginResult(place:place,warning:warning,slot:slot)
+    }
+
+    func install(_ login: LoginResult) {
+        guard let slot = login.slot, let remote = login.place.remote else { return }
+        // An older stream already executing a write may finish on its own.
+        lock.withLock { slots[remote] = slot }
     }
 }
